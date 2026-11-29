@@ -123,6 +123,12 @@ class GeminiAIChat extends OpenAIChat
                     }
                 }
 
+                // The chunk that carries the finish reason can still carry the last piece of text
+                $content = $delta['content'] ?? null;
+                if (is_string($content) && $content !== '') {
+                    yield $content;
+                }
+
                 $finishReason = $choice['finish_reason'] ?? null;
                 if ($this->shouldCallStreamedTools(is_string($finishReason) ? $finishReason : null) && $toolsToCall !== []) {
                     foreach ($toolsToCall as $tool) {
@@ -135,12 +141,6 @@ class GeminiAIChat extends OpenAIChat
                         break;
                     }
                     yield $this->generateChat($newMessages);
-                }
-
-                // The chunk that carries the finish reason can still carry the last piece of text
-                $content = $delta['content'] ?? null;
-                if (is_string($content) && $content !== '') {
-                    yield $content;
                 }
 
                 if (! is_null($finishReason)) {

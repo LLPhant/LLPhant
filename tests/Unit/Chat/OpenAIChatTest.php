@@ -432,7 +432,7 @@ it('passes the arguments streamed across several tool call deltas to the functio
         .$chunk(['tool_calls' => [['index' => 0, 'function' => ['arguments' => ' "Paris"}']]]])
         .$chunk(['tool_calls' => [['index' => 1, 'id' => 'call_london', 'type' => 'function', 'function' => ['name' => 'getWeather', 'arguments' => '']]]])
         .$chunk(['tool_calls' => [['index' => 1, 'function' => ['arguments' => '{"city": "London"}']]]])
-        .$chunk([], 'tool_calls')
+        .$chunk(['content' => 'Let me check. '], 'tool_calls')
         ."data: [DONE]\n\n";
 
     $finalAnswer = <<<'JSON'
@@ -480,7 +480,7 @@ it('passes the arguments streamed across several tool call deltas to the functio
 
     $response = $chat->generateChatStream([Message::user('Weather in Paris and London?')]);
 
-    expect($response->getContents())->toBe('Cloudy in both cities.');
+    expect($response->getContents())->toBe('Let me check. Cloudy in both cities.');
     expect($obj->cities)->toBe(['Paris', 'London']);
 });
 
@@ -488,6 +488,11 @@ it('calls every streamed tool call when the stream has no indexes and finishes w
     // Gemini's OpenAI-compatible endpoint sends each parallel call whole in its own delta,
     // without an index, and ends the turn with finish_reason "stop"
     $stream = file_get_contents(__DIR__.'/../../Fixtures/OpenAI/gemini-openai-compat-parallel-tool-calls.sse');
+    $stream = str_replace(
+        '"delta":{"role":"assistant"},"finish_reason":"stop"',
+        '"delta":{"role":"assistant","content":"Let me check. "},"finish_reason":"stop"',
+        $stream,
+    );
 
     $finalAnswer = <<<'JSON'
     {
@@ -534,7 +539,7 @@ it('calls every streamed tool call when the stream has no indexes and finishes w
 
     $response = $chat->generateChatStream([Message::user('Weather in Paris and Tokyo?')]);
 
-    expect($response->getContents())->toBe('Cloudy in both cities.');
+    expect($response->getContents())->toBe('Let me check. Cloudy in both cities.');
     expect($obj->cities)->toBe(['Paris', 'Tokyo']);
 });
 

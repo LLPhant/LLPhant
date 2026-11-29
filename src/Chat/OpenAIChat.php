@@ -330,6 +330,12 @@ use Psr\Log\NullLogger;
                     }
                 }
 
+                // The chunk that carries the finish reason can still carry the last piece of text
+                $content = $partialResponse->choices[0]->delta->content;
+                if ($content !== null && $content !== '') {
+                    yield $content;
+                }
+
                 // $functionName should be always set if finishReason is function_call
                 if ($this->shouldCallStreamedTools($partialResponse->choices[0]->finishReason) && $toolsToCall !== []) {
                     foreach ($toolsToCall as $tool) {
@@ -343,12 +349,6 @@ use Psr\Log\NullLogger;
                     }
                     // We move to a non-streamed answer here. Maybe it could be improved
                     yield $this->generateChat($newMessages);
-                }
-
-                // The chunk that carries the finish reason can still carry the last piece of text
-                $content = $partialResponse->choices[0]->delta->content;
-                if ($content !== null && $content !== '') {
-                    yield $content;
                 }
 
                 if (! is_null($partialResponse->choices[0]->finishReason)) {
