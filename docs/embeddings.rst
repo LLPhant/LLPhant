@@ -89,6 +89,17 @@ Embedding Generator
 
 This is the step where we generate the embedding for each chunk of text by calling the LLM.
 
+**AssetFeed embeddings**
+You need to have an AssetFeed account to use this API. More information on the `AssetFeed website <https://assetfeed.com/models/embeddings>`_.
+You can create an API key at https://assetfeed.com/api-keys (free accounts get 100 credits a month).
+Set the ASSETFEED_API_KEY environment variable or pass the key to ``AssetFeedConfig``. The ``AssetFeedEmbeddingGenerator`` class uses the ``assetfeed/assetfeed-embed-v1`` model, which returns vectors of 1024 dimensions and accepts up to 64 inputs per request.
+
+.. code-block:: php
+
+   $embeddingGenerator = new AssetFeedEmbeddingGenerator(new AssetFeedConfig(apiKey: 'your-key'));
+
+   $embeddedDocuments = $embeddingGenerator->embedDocuments($documents);
+
 **21 february 2024** : Adding VoyageAI embeddings
 You need to have a VoyageAI account to use this API. More information on the `VoyageAI website <https://voyage.ai/>`_.
 And you need to set up the VOYAGE_AI_API_KEY environment variable or pass it to the constructor of the ``Voyage3LargeEmbeddingGenerator`` class.
