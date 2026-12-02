@@ -97,6 +97,31 @@ This method gets in input a string describing the location and returns a string 
     $answer = $chat->generateText('What is the weather in Venice?');
 
 
+Web search with Context.dev
+---------------------------
+
+``ContextSearch`` is an optional web search tool. Set ``CONTEXT_DEV_API_KEY`` or pass
+an API key to its constructor. Requests use your Context.dev API credits and return
+source URLs with query-relevant Highlights by default. If Highlights are unavailable,
+the result labels the search description as a summary instead.
+
+.. code-block:: php
+
+    use LLPhant\Chat\FunctionInfo\FunctionBuilder;
+    use LLPhant\Chat\OpenAIChat;
+    use LLPhant\Tool\ContextSearch;
+
+    $search = new ContextSearch();
+    $chat = new OpenAIChat();
+    $chat->addTool(FunctionBuilder::buildFunctionInfo($search, 'search'));
+    $answer = $chat->generateText('Find the official PHP named arguments documentation.');
+
+You can also call ``$search->search('PHP named arguments', numResults: 5)`` directly.
+Search accepts 1–100 results, uses a 30-second timeout and returns an empty string
+when no results are found. Authentication, provider and malformed-response failures
+throw an exception. No API key is included in the tool schema.
+
+
 Human-in-the-Loop
 -----------------
 
