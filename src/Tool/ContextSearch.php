@@ -46,8 +46,15 @@ class ContextSearch extends ToolBase
         }
 
         $body = Utils::streamFor('');
-        $sink = FnStream::decorate($body, ['write' => static function (string $data) use ($body): int {
-            return $body->tell() + strlen($data) > 2097152 ? 0 : $body->write($data);
+        $overflow = false;
+        $sink = FnStream::decorate($body, ['write' => static function (string $data) use ($body, &$overflow): int {
+            if ($body->tell() + strlen($data) > 2097152) {
+                $overflow = true;
+
+                return 0;
+            }
+
+            return $body->write($data);
         }]);
         try {
             $response = $this->client->request('POST', 'https://api.context.dev/v1/web/search', [
@@ -72,7 +79,15 @@ class ContextSearch extends ToolBase
             });
         }
         try {
-            $data = json_decode((string) $response->getBody(), false, 512, JSON_THROW_ON_ERROR);
+            $responseBody = $response->getBody();
+            if ($responseBody->isSeekable()) {
+                $responseBody->rewind();
+            }
+            $content = Utils::copyToString($responseBody, 2097153);
+            if ($overflow || strlen($content) > 2097152) {
+                throw new RuntimeException('Context search response exceeded the size limit.');
+            }
+            $data = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             throw new RuntimeException('Context search returned an invalid response.');
         }
