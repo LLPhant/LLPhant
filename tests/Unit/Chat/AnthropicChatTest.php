@@ -237,6 +237,90 @@ it('stops at tool call in generateTextOrReturnFunctionToCall', function () {
     expect($weatherExample->lastMessage)->toBe('');
 });
 
+/**
+ * @param  array<string, string>  $locationsById
+ */
+function anthropicWeatherToolResponse(array $locationsById): string
+{
+    $response = json_decode(ANTHROPIC_FAKE_JSON_ANSWER, true, 512, JSON_THROW_ON_ERROR);
+    $response['content'] = [];
+    $response['stop_reason'] = 'tool_use';
+
+    foreach ($locationsById as $id => $location) {
+        $response['content'][] = [
+            'type' => 'tool_use',
+            'id' => $id,
+            'name' => 'currentWeatherForLocation',
+            'input' => ['location' => $location],
+        ];
+    }
+
+    return json_encode($response, JSON_THROW_ON_ERROR);
+}
+
+it('keeps the arguments and id of each repeated Anthropic tool call', function (bool $textPrompt) {
+    $chat = anthropicChatWithFakeHttpConnection(anthropicWeatherToolResponse([
+        'tool_venice' => 'Venice',
+        'tool_paris' => 'Paris',
+    ]));
+    $weather = new WeatherExample();
+    $definition = new FunctionInfo(
+        'currentWeatherForLocation',
+        $weather,
+        'description',
+        [new Parameter('location', 'string', 'desc')]
+    );
+    $chat->addTool($definition);
+
+    $calls = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Venice and Paris?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Venice and Paris?')]);
+
+    expect($calls)->toBeArray()->toHaveCount(2);
+    expect($weather->lastMessage)->toBe('');
+    expect($calls[0]->getToolCallId())->toBe('tool_venice');
+    expect($calls[1]->getToolCallId())->toBe('tool_paris');
+    expect($calls[0]->call())->toBe('Weather in Venice is sunny, temperature is 26 Celsius');
+    expect($calls[1]->call())->toBe('Weather in Paris is sunny, temperature is 26 Celsius');
+    expect($definition->getToolCallId())->toBeNull();
+    expect(isset($definition->jsonArgs))->toBeFalse();
+})->with(['text prompt' => true, 'chat messages' => false]);
+
+it('keeps a pending Anthropic tool call unchanged after the next response', function (bool $textPrompt) {
+    $mock = new MockHandler([
+        new Response(200, [], anthropicWeatherToolResponse(['tool_venice' => 'Venice'])),
+        new Response(200, [], anthropicWeatherToolResponse(['tool_paris' => 'Paris'])),
+    ]);
+    $chat = new AnthropicChat(new AnthropicConfig(client: new Client(['handler' => HandlerStack::create($mock)])));
+    $weather = new WeatherExample();
+    $definition = new FunctionInfo(
+        'currentWeatherForLocation',
+        $weather,
+        'description',
+        [new Parameter('location', 'string', 'desc')]
+    );
+    $definition->jsonArgs = '{"location":"original"}';
+    $definition->setToolCallId('original_id');
+    $chat->addFunction($definition);
+
+    $first = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Venice?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Venice?')]);
+    $second = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Paris?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Paris?')]);
+
+    expect($first)->toBeArray()->toHaveCount(1);
+    expect($second)->toBeArray()->toHaveCount(1);
+    expect($weather->lastMessage)->toBe('');
+    expect($first[0]->getToolCallId())->toBe('tool_venice');
+    expect($second[0]->getToolCallId())->toBe('tool_paris');
+    expect($first[0]->call())->toBe('Weather in Venice is sunny, temperature is 26 Celsius');
+    expect($second[0]->call())->toBe('Weather in Paris is sunny, temperature is 26 Celsius');
+    expect($definition->getToolCallId())->toBe('original_id');
+    expect($definition->jsonArgs)->toBe('{"location":"original"}');
+})->with(['text prompt' => true, 'chat messages' => false]);
+
 it('serializes empty tool input as object in recursive anthropic calls', function () {
     $firstAnswer = <<<'JSON'
     {
