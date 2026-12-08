@@ -114,7 +114,7 @@ class OllamaChat implements ChatInterface
             $result = [];
             foreach ($message['tool_calls'] as $toolCall) {
                 $functionName = $toolCall['function']['name'];
-                $functionInfo = $this->getFunctionInfoFromName($functionName);
+                $functionInfo = clone $this->getFunctionInfoFromName($functionName);
                 $functionInfo->jsonArgs = json_encode($toolCall['function']['arguments'] ?? [], JSON_THROW_ON_ERROR);
                 $result[] = $functionInfo;
             }

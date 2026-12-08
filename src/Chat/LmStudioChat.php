@@ -168,7 +168,7 @@ class LmStudioChat implements ChatInterface
             $result = [];
             foreach ($message['tool_calls'] as $toolCall) {
                 $functionName = $toolCall['function']['name'];
-                $functionInfo = $this->getFunctionInfoFromName($functionName);
+                $functionInfo = clone $this->getFunctionInfoFromName($functionName);
                 $functionInfo->jsonArgs = $toolCall['function']['arguments'];
                 $functionInfo->setToolCallId($toolCall['id'] ?? null);
                 $result[] = $functionInfo;
