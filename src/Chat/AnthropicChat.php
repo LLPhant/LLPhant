@@ -167,9 +167,8 @@ class AnthropicChat implements ChatInterface
 
             if ($response['type'] === 'tool_use') {
                 $functionName = $response['name'];
-                $functionInfo = $this->getFunctionInfoFromName($functionName);
+                $functionInfo = $this->getFunctionInfoFromName($functionName)->cloneWithId($response['id']);
                 $functionInfo->jsonArgs = json_encode($response['input'] ?? [], JSON_THROW_ON_ERROR);
-                $functionInfo->setToolCallId($response['id']);
                 $toolsToCall[] = $functionInfo;
             }
         }
