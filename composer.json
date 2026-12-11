@@ -49,7 +49,7 @@
         "pestphp/pest-plugin-arch": "^3.0",
         "pestphp/pest-plugin-type-coverage": "^3.0",
         "phpstan/phpstan": "^2.1.19 <2.3.6",
-        "predis/predis": "^2.4",
+        "predis/predis": "^3.8",
         "rector/rector": "^2",
         "scotteuser/pinecone-php": "^1.0.4",
         "symfony/cache": "^7.2",
