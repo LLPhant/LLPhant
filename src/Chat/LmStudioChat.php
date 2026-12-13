@@ -34,6 +34,9 @@ class LmStudioChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
+    /** @var array<string, mixed>|null */
+    private ?array $lastResponse = null;
+
     private Client $client;
 
     public function __construct(
@@ -155,6 +158,7 @@ class LmStudioChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
+        $this->lastResponse = $json;
 
         if (! isset($json['choices']) || empty($json['choices'])) {
             $this->logger->error('❌ LM Studio response missing choices array');
@@ -306,6 +310,17 @@ class LmStudioChat implements ChatInterface
     public function setModelOption(string $option, mixed $value): void
     {
         $this->modelOptions[$option] = $value;
+    }
+
+    /**
+     * The decoded body of the last non-streamed answer, with its finish_reason and usage.
+     * A reasoning model that spends max_tokens thinking answers with an empty content and finish_reason "length".
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getLastResponse(): ?array
+    {
+        return $this->lastResponse;
     }
 
     public function lastFunctionCalled(): ?CalledFunction
