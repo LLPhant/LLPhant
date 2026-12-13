@@ -93,3 +93,17 @@ it('calls the tools of a streamed answer and streams the answer that follows', f
         ['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
     ]],
 ]);
+
+it('keeps the last answer, so a reasoning model cut by max_tokens can be told from an empty answer', function () {
+    $answer = [
+        'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => '', 'reasoning_content' => 'Let me think'], 'finish_reason' => 'length']],
+        'usage' => ['prompt_tokens' => 46, 'completion_tokens' => 200, 'total_tokens' => 246, 'completion_tokens_details' => ['reasoning_tokens' => 197]],
+    ];
+    $stack = HandlerStack::create(new MockHandler([new Response(200, [], json_encode($answer, JSON_THROW_ON_ERROR))]));
+    $chat = new LmStudioChat(new LmStudioConfig(model: 'test'), client: new Client(['handler' => $stack]));
+
+    expect($chat->getLastResponse())->toBeNull()
+        ->and($chat->generateText('hi'))->toBe('')
+        ->and($chat->getLastResponse()['choices'][0]['finish_reason'])->toBe('length')
+        ->and($chat->getLastResponse()['usage']['total_tokens'])->toBe(246);
+});
