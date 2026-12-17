@@ -50,6 +50,13 @@ Comparison Table of all supported Language Models
      - ℹ️
      - ❌
      - ❌
+   * - Rapid-MLX (via OpenAI API)
+     - ✅
+     - ✅
+     - ℹ️
+     - ℹ️
+     - ❌
+     - ❌
    * - OpenAI
      - ✅
      - ✅
