@@ -20,6 +20,81 @@ You can also create an OpenAIConfig object and pass it to the constructor of the
     $config->apiKey = 'fakeapikey';
     $chat = new OpenAIChat($config);
 
+OpenAI Responses API
+~~~~~~~~~~~~~~~~~~~~
+
+``OpenAIChat`` uses the Chat Completions API. To use the newer
+`Responses API <https://platform.openai.com/docs/api-reference/responses>`_, use ``OpenAIResponsesChat``.
+It implements the same ``ChatInterface`` and takes the same ``OpenAIConfig``.
+
+.. code-block:: php
+
+    $chat = new OpenAIResponsesChat(new OpenAIConfig());
+    $chat->setSystemMessage('You are a helpful assistant');
+    $response = $chat->generateText('what is one + one ?');
+
+Text generation, chat history, streaming, tools and vision messages work as with ``OpenAIChat``.
+Some details differ:
+
+* The system message is sent as the ``instructions`` parameter.
+* Model options are sent as request parameters, so use the names of the Responses API, for example
+  ``max_output_tokens``, ``reasoning`` and ``text`` instead of ``max_tokens``, ``reasoning_effort`` and ``response_format``.
+  Hosted tools in the ``tools`` option, such as ``['type' => 'web_search']``, are sent next to your LLPhant tools.
+* During a tool loop each follow-up request continues the previous response with ``previous_response_id``,
+  so OpenAI keeps the reasoning and the loaded tools of the turn.
+  With the ``conversation`` option, the conversation keeps them instead.
+  If you set ``store`` to ``false``, the output items are sent back as input, and ``include`` defaults to
+  ``['reasoning.encrypted_content']`` so the model keeps its reasoning between the calls.
+  Set ``include`` yourself to replace this default, for example to ``[]`` for a model without reasoning.
+* The tool calls of a response cut off by ``max_output_tokens`` are not run.
+* ``requiredFunction`` forces a tool in the first request of a turn only. Use it with a tool added by ``addTool()``.
+* Tool results need the id of their tool call: use ``Message::toolResult($result, $toolCallId)``.
+  ``Message::functionResult()`` is not supported.
+
+.. code-block:: php
+
+    $config = new OpenAIConfig(modelOptions: [
+        'max_output_tokens' => 500,
+        'reasoning' => ['effort' => 'low'],
+    ]);
+    $chat = new OpenAIResponsesChat($config);
+
+Tool search
+^^^^^^^^^^^
+
+With many tools, sending every tool definition in every request fills the context.
+`Tool search <https://developers.openai.com/api/docs/guides/tools-tool-search>`_ lets the model load tools only when it needs them.
+``OpenAIResponsesChat`` uses the hosted tool search: OpenAI runs the search, your code only runs the tools.
+It needs ``gpt-5.4`` or a later model.
+
+Group related tools in a namespace with a clear description. The model sees the name and the description
+of the namespace and loads its tools on demand. OpenAI recommends fewer than 10 tools per namespace.
+
+.. code-block:: php
+
+    $chat = new OpenAIResponsesChat();
+
+    // Always available
+    $chat->addTool(FunctionBuilder::buildFunctionInfo($helpdesk, 'createTicket'));
+
+    // Loaded through tool search
+    $chat->addToolNamespace('crm', 'CRM tools for customer lookup and order management.', [
+        FunctionBuilder::buildFunctionInfo($crm, 'findCustomer'),
+        FunctionBuilder::buildFunctionInfo($crm, 'listOpenOrders'),
+    ]);
+    $chat->addDeferredTool(FunctionBuilder::buildFunctionInfo($shipping, 'getShippingEta'));
+
+    $response = $chat->generateText('Which orders of customer ACME are still open?');
+
+Adding a deferred tool or a deferred namespace turns on the tool search.
+Pass ``false`` as the fourth argument of ``addToolNamespace()`` to group tools without deferring them.
+``setTools()`` replaces the tools added with ``addTool()`` only.
+
+Let ``generateText()``, ``generateChat()`` or ``generateChatStream()`` run the tools of a tool search.
+``generateChatOrReturnFunctionToCall()`` returns the functions to call, but the chat history you build from them
+with ``Message`` objects keeps neither the tool search nor the namespace of a call.
+Give every tool a unique name if you use this flow with tool search.
+
 Atlas Cloud
 -----------
 
