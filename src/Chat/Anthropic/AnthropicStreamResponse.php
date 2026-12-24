@@ -97,8 +97,8 @@ class AnthropicStreamResponse
     /**
      * Usage is cumulative and each counter is independent. message_start reports the input and
      * cache tokens under message.usage; message_delta reports the final output count and may
-     * repeat only some of the other keys. A key that is absent leaves the counter already stored,
-     * so the latest value reported for each counter wins.
+     * repeat only some of the other keys. A key that is absent or null leaves the counter already
+     * stored, so the latest value reported for each counter wins.
      *
      * @param  array<string, mixed>  $json
      */
@@ -109,22 +109,22 @@ class AnthropicStreamResponse
             return;
         }
 
-        if (\array_key_exists('input_tokens', $usage)) {
+        if (isset($usage['input_tokens'])) {
             $this->inputTokens = (int) $usage['input_tokens'];
         }
-        if (\array_key_exists('cache_creation_input_tokens', $usage)) {
+        if (isset($usage['cache_creation_input_tokens'])) {
             $this->cacheCreationInputTokens = (int) $usage['cache_creation_input_tokens'];
         }
-        if (\array_key_exists('cache_read_input_tokens', $usage)) {
+        if (isset($usage['cache_read_input_tokens'])) {
             $this->cacheReadInputTokens = (int) $usage['cache_read_input_tokens'];
         }
-        if (\array_key_exists('output_tokens', $usage)) {
+        if (isset($usage['output_tokens'])) {
             $this->outputTokens = (int) $usage['output_tokens'];
         }
     }
 
     public function getCacheTotalTokens(): int
     {
-        return $this->totalCacheTokens;
+        return $this->cacheCreationInputTokens + $this->cacheReadInputTokens;
     }
 }
