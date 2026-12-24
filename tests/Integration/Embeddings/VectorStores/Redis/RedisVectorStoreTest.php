@@ -56,9 +56,9 @@ it('returns the requested number of Redis vector matches above ten', function ()
     $index = 'test_idx_'.bin2hex(random_bytes(8));
     $store = new RedisVectorStore($client, $index);
     $query = [1.0, 0.0];
-    $store->similaritySearch($query);
-
     try {
+        $store->similaritySearch($query);
+
         $documents = [];
         for ($i = 0; $i < 18; $i++) {
             $document = DocumentUtils::document('Chunk '.$i);
