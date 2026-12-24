@@ -8,9 +8,13 @@ use LLPhant\Embeddings\VectorStores\Redis\RedisVectorStore;
 use Predis\Client;
 use Predis\Command\CommandInterface;
 use Predis\Connection\ConnectionInterface;
+use Predis\Connection\Parameters;
 
 it('requests the full result window for a Redis vector search', function (int $k, string $filter) {
     $connection = \Mockery::mock(ConnectionInterface::class);
+    $connection->shouldReceive('getParameters')
+        ->twice()
+        ->andReturn(new Parameters());
     $connection->shouldReceive('executeCommand')
         ->withArgs(fn (CommandInterface $command): bool => $command->getId() === 'FT.INFO')
         ->once()
