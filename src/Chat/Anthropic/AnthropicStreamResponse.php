@@ -122,4 +122,9 @@ class AnthropicStreamResponse
             $this->outputTokens = (int) $usage['output_tokens'];
         }
     }
+
+    public function getCacheTotalTokens(): int
+    {
+        return $this->totalCacheTokens;
+    }
 }
