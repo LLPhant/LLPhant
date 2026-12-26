@@ -654,3 +654,29 @@ it('OllamaChat streams leave out the json format by default', function () {
     $chat->generateChatStream([Message::user('test')]);
     expect(ollamaStreamPayload($chat, $mock))->not->toHaveKey('format');
 });
+
+it('keeps the last answer, so a thinking model cut by num_predict can be told from an empty answer', function () {
+    $ollamaAnswer = <<<'JSON'
+    {
+      "message": {"role": "assistant", "content": "", "thinking": "Let me think"},
+      "done_reason": "length",
+      "done": true,
+      "prompt_eval_count": 46,
+      "eval_count": 200
+    }
+    JSON;
+
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], $ollamaAnswer), new Response(200, [], $ollamaAnswer)]))]);
+
+    expect($chat->getLastResponse())->toBeNull()
+        ->and($chat->generateText('hi'))->toBe('')
+        ->and($chat->getLastResponse()['done_reason'])->toBe('length')
+        ->and($chat->getLastResponse()['eval_count'])->toBe(200);
+
+    $chat->generateChatOrReturnFunctionToCall([Message::user('hi')]);
+
+    expect($chat->getLastResponse()['done_reason'])->toBe('length');
+});

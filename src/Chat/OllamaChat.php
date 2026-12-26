@@ -42,6 +42,9 @@ class OllamaChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
+    /** @var array<string, mixed>|null */
+    private ?array $lastResponse = null;
+
     public function __construct(protected OllamaConfig $config, private readonly LoggerInterface $logger = new NullLogger())
     {
         if (! isset($config->model)) {
@@ -107,6 +110,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
+        $this->lastResponse = $json;
 
         $message = $json['message'];
 
@@ -191,6 +195,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
+        $this->lastResponse = $json;
 
         $message = $json['message'];
 
@@ -449,6 +454,17 @@ class OllamaChat implements ChatInterface
         }
 
         throw new \Exception("AI tried to call $functionName which doesn't exist");
+    }
+
+    /**
+     * The decoded body of the last non-streamed answer, with its done_reason and token counts.
+     * A thinking model that spends num_predict thinking answers with an empty content and done_reason "length".
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getLastResponse(): ?array
+    {
+        return $this->lastResponse;
     }
 
     public function lastFunctionCalled(): ?CalledFunction
