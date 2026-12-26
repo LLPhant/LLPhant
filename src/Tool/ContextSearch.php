@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LLPhant\Tool;
+
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
+use InvalidArgumentException;
+use LLPhant\Utility;
+use RuntimeException;
+use stdClass;
+use Throwable;
+
+class ContextSearch extends ToolBase
+{
+    private readonly string $apiKey;
+
+    private readonly ClientInterface $client;
+
+    public function __construct(#[\SensitiveParameter] ?string $apiKey = null, bool $verbose = false, ?ClientInterface $client = null)
+    {
+        parent::__construct($verbose);
+        $this->apiKey = $apiKey ?? Utility::readEnvironment('CONTEXT_DEV_API_KEY') ?? '';
+        $this->client = $client ?? new Client();
+        $this->wasSuccessful = false;
+    }
+
+    /**
+     * Search the web with source URLs and relevant passages from Context.dev.
+     *
+     * @param  string  $query  The information to search for (1 to 500 characters).
+     * @param  int  $numResults  Maximum number of results (1 to 100).
+     */
+    public function search(string $query, int $numResults = 5): string
+    {
+        $this->wasSuccessful = false;
+        $this->lastResponse = '';
+        if ($this->apiKey === '' || preg_match('/[\s\x00-\x1f\x7f]/', $this->apiKey)) {
+            throw new InvalidArgumentException('Provide a valid CONTEXT_DEV_API_KEY to use Context search.');
+        }
+        if (trim($query) === '' || ! mb_check_encoding($query, 'UTF-8') || mb_strlen($query, 'UTF-8') > 500 || $numResults < 1 || $numResults > 100) {
+            throw new InvalidArgumentException('Context search requires a query of 1 to 500 characters and 1 to 100 results.');
+        }
+
+        $body = Utils::streamFor('');
+        $overflow = false;
+        $sink = FnStream::decorate($body, ['write' => static function (string $data) use ($body, &$overflow): int {
+            if ($body->tell() + strlen($data) > 2097152) {
+                $overflow = true;
+
+                return 0;
+            }
+
+            return $body->write($data);
+        }]);
+        try {
+            $response = $this->client->request('POST', 'https://api.context.dev/v1/web/search', [
+                'headers' => ['Authorization' => 'Bearer '.$this->apiKey],
+                'json' => ['query' => $query, 'numResults' => $numResults, 'highlightsOptions' => ['enabled' => true]],
+                'timeout' => 30,
+                'allow_redirects' => false,
+                'http_errors' => false,
+                'sink' => $sink,
+            ]);
+        } catch (Throwable) {
+            throw new RuntimeException('Context search request failed or timed out.');
+        }
+
+        $status = $response->getStatusCode();
+        if ($status !== 200) {
+            throw new RuntimeException(match ($status) {
+                401, 403 => 'Context search authentication failed. Check CONTEXT_DEV_API_KEY.',
+                402 => 'Context search requires available API credits.',
+                429 => 'Context search rate limit exceeded. Try again later.',
+                default => 'Context search returned HTTP '.$status.'.',
+            });
+        }
+        try {
+            $responseBody = $response->getBody();
+            if ($responseBody->isSeekable()) {
+                $responseBody->rewind();
+            }
+            $content = Utils::copyToString($responseBody, 2097153);
+            if ($overflow || strlen($content) > 2097152) {
+                throw new RuntimeException('Context search response exceeded the size limit.');
+            }
+            $data = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw new RuntimeException('Context search returned an invalid response.');
+        }
+        if (! $data instanceof stdClass || ! isset($data->results) || ! is_array($data->results)
+            || (property_exists($data, 'partial') && $data->partial !== false)) {
+            throw new RuntimeException('Context search returned an invalid or partial response.');
+        }
+
+        $results = [];
+        foreach (array_slice($data->results, 0, $numResults) as $result) {
+            if (! $result instanceof stdClass) {
+                throw new RuntimeException('Context search returned an invalid result.');
+            }
+            if (! isset($result->title, $result->url)
+                || ! is_string($result->title) || ! is_string($result->url)
+                || preg_match('/[\x00-\x20\x7f]/', $result->url)
+                || str_contains($result->url, '\\')
+                || ! filter_var($result->url, FILTER_VALIDATE_URL)
+                || parse_url($result->url, PHP_URL_USER) !== null
+                || parse_url($result->url, PHP_URL_PASS) !== null
+                || ! in_array(parse_url($result->url, PHP_URL_SCHEME), ['http', 'https'], true)
+                || (isset($result->description) && ! is_string($result->description))) {
+                throw new RuntimeException('Context search returned an invalid result.');
+            }
+            $text = isset($result->description) ? 'Search summary: '.$result->description : '';
+            if (isset($result->highlights)) {
+                $highlights = $result->highlights;
+                if (! $highlights instanceof stdClass || ! isset($highlights->code) || ! is_string($highlights->code)) {
+                    throw new RuntimeException('Context search returned invalid Highlights.');
+                }
+                if ($highlights->code === 'SUCCESS') {
+                    if (! isset($highlights->highlights) || ! is_array($highlights->highlights)) {
+                        throw new RuntimeException('Context search returned invalid Highlights.');
+                    }
+                    $passages = [];
+                    foreach ($highlights->highlights as $passage) {
+                        if (! is_string($passage)) {
+                            throw new RuntimeException('Context search returned invalid Highlights.');
+                        }
+                        if (trim($passage) !== '') {
+                            $passages[] = $passage;
+                        }
+                    }
+                    if ($passages !== []) {
+                        $text = 'Highlights: '.implode("\n", $passages);
+                    }
+                }
+            }
+            $results[] = $result->title."\n".$result->url.($text === '' ? '' : "\n".$text);
+        }
+        $this->lastResponse = implode("\n\n", $results);
+        $this->wasSuccessful = true;
+
+        return $this->lastResponse;
+    }
+}
