@@ -333,6 +333,12 @@ use Psr\Log\NullLogger;
                     }
                 }
 
+                // The chunk that carries the finish reason can still carry the last piece of text
+                $content = $partialResponse->choices[0]->delta->content;
+                if ($content !== null && $content !== '') {
+                    yield $content;
+                }
+
                 // $functionName should be always set if finishReason is function_call
                 if ($this->shouldCallStreamedTools($partialResponse->choices[0]->finishReason) && $toolsToCall !== []) {
                     foreach ($toolsToCall as $tool) {
@@ -351,16 +357,6 @@ use Psr\Log\NullLogger;
                 if (! is_null($partialResponse->choices[0]->finishReason)) {
                     break;
                 }
-
-                if ($partialResponse->choices[0]->delta->content === null) {
-                    continue;
-                }
-
-                if ($partialResponse->choices[0]->delta->content === '') {
-                    continue;
-                }
-
-                yield $partialResponse->choices[0]->delta->content;
             }
         };
 

@@ -526,7 +526,7 @@ it('passes the arguments streamed across several tool call deltas to the functio
         .$chunk(['tool_calls' => [['index' => 0, 'function' => ['arguments' => ' "Paris"}']]]])
         .$chunk(['tool_calls' => [['index' => 1, 'id' => 'call_london', 'type' => 'function', 'function' => ['name' => 'getWeather', 'arguments' => '']]]])
         .$chunk(['tool_calls' => [['index' => 1, 'function' => ['arguments' => '{"city": "London"}']]]])
-        .$chunk([], 'tool_calls')
+        .$chunk(['content' => 'Let me check. '], 'tool_calls')
         ."data: [DONE]\n\n";
 
     $finalAnswer = <<<'JSON'
@@ -574,7 +574,7 @@ it('passes the arguments streamed across several tool call deltas to the functio
 
     $response = $chat->generateChatStream([Message::user('Weather in Paris and London?')]);
 
-    expect($response->getContents())->toBe('Cloudy in both cities.');
+    expect($response->getContents())->toBe('Let me check. Cloudy in both cities.');
     expect($obj->cities)->toBe(['Paris', 'London']);
 });
 
@@ -582,6 +582,11 @@ it('calls every streamed tool call when the stream has no indexes and finishes w
     // Gemini's OpenAI-compatible endpoint sends each parallel call whole in its own delta,
     // without an index, and ends the turn with finish_reason "stop"
     $stream = file_get_contents(__DIR__.'/../../Fixtures/OpenAI/gemini-openai-compat-parallel-tool-calls.sse');
+    $stream = str_replace(
+        '"delta":{"role":"assistant"},"finish_reason":"stop"',
+        '"delta":{"role":"assistant","content":"Let me check. "},"finish_reason":"stop"',
+        $stream,
+    );
 
     $finalAnswer = <<<'JSON'
     {
@@ -628,7 +633,7 @@ it('calls every streamed tool call when the stream has no indexes and finishes w
 
     $response = $chat->generateChatStream([Message::user('Weather in Paris and Tokyo?')]);
 
-    expect($response->getContents())->toBe('Cloudy in both cities.');
+    expect($response->getContents())->toBe('Let me check. Cloudy in both cities.');
     expect($obj->cities)->toBe(['Paris', 'Tokyo']);
 });
 
@@ -736,4 +741,60 @@ it('keeps call association in Gemini follow-up transcript for parallel tool call
     expect($payloadByCallId['call_4234484']['extra_content']['google']['thought_signature'] ?? null)->toBeString();
     expect($payloadByCallId['call_4234484']['arguments'])->toBe(['city' => 'Paris']);
     expect($payloadByCallId['call_4234487']['arguments'])->toBe(['city' => 'Tokyo']);
+});
+
+it('keeps the text of the chunk that carries the finish reason when streaming', function () {
+    $chunk = fn (array $delta, ?string $finishReason = null): string => 'data: '.json_encode([
+        'id' => 'chatcmpl-stream',
+        'object' => 'chat.completion.chunk',
+        'created' => 1677652288,
+        'model' => 'gpt-4o-mini',
+        'choices' => [['index' => 0, 'delta' => $delta, 'finish_reason' => $finishReason]],
+    ])."\n\n";
+
+    $stream = $chunk(['role' => 'assistant', 'content' => 'Hello'])
+        .$chunk(['content' => ' world'], 'stop')
+        ."data: [DONE]\n\n";
+
+    $mock = new MockHandler([new Response(200, ['Content-Type' => 'text/event-stream'], $stream)]);
+    $openAIClient = OpenAI::factory()
+        ->withApiKey('fake-key')
+        ->withHttpClient(new GuzzleClient(['handler' => HandlerStack::create($mock)]))
+        ->make();
+
+    $config = new OpenAIConfig();
+    $config->model = 'gpt-4o-mini';
+    $config->client = $openAIClient;
+
+    $response = (new OpenAIChat($config))->generateChatStream([Message::user('Hi')]);
+
+    expect($response->getContents())->toBe('Hello world');
+});
+
+it('keeps the text of the chunk that carries the finish reason when streaming from Gemini', function () {
+    $chunk = fn (array $delta, ?string $finishReason = null): string => 'data: '.json_encode([
+        'id' => 'chatcmpl-stream',
+        'object' => 'chat.completion.chunk',
+        'created' => 1792316691,
+        'model' => 'gemini-3.5-flash',
+        'choices' => [['index' => 0, 'delta' => $delta, 'finish_reason' => $finishReason]],
+    ])."\n\n";
+
+    $stream = $chunk(['role' => 'assistant', 'content' => 'Hello'])
+        .$chunk(['content' => ' world'], 'stop')
+        ."data: [DONE]\n\n";
+
+    $mock = new MockHandler([new Response(200, ['Content-Type' => 'text/event-stream'], $stream)]);
+    $openAIClient = OpenAI::factory()
+        ->withApiKey('fake-key')
+        ->withHttpClient(new GuzzleClient(['handler' => HandlerStack::create($mock)]))
+        ->make();
+
+    $config = new GeminiOpenAIConfig('fake-key');
+    $config->model = 'gemini-3.5-flash';
+    $config->client = $openAIClient;
+
+    $response = (new GeminiAIChat($config))->generateChatStream([Message::user('Hi')]);
+
+    expect($response->getContents())->toBe('Hello world');
 });
