@@ -125,6 +125,8 @@ Supported embedding generators
 
    * - API - model
      - Vector length
+   * - AssetFeed
+     - 1024
    * - Mistral
      - 1024
    * - LM Studio
