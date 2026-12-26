@@ -1,0 +1,12 @@
+{
+    "rules": {
+        "class_definition": false,
+        "fully_qualified_strict_types": false,
+        "new_with_parentheses": false,
+        "not_operator_with_successor_space": false,
+        "single_line_empty_body": false,
+        "single_line_comment_spacing": false,
+        "single_space_around_construct": false,
+        "unary_operator_spaces": false
+    }
+}
