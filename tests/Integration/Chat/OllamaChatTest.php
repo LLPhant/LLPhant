@@ -32,9 +32,9 @@ it('can generate some stuff', function () {
 
 it('can generate some stuff with a system prompt', function () {
     $chat = ollamaChat();
-    $chat->setSystemMessage('Whatever we ask you, you MUST answer "ok"');
+    $chat->setSystemMessage('You have to express numbers using Italian words, not digits');
     $response = $chat->generateText('what is one + one?');
-    expect(strtolower($response))->toContain('ok');
+    expect(strtolower($response))->toContain('due');
 });
 
 it('can generate chat with a system prompt', function () {
