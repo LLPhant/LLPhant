@@ -16,7 +16,6 @@
         "php-http/discovery": "^1.20.0",
         "php-http/multipart-stream-builder": "^1.4.2",
         "phpoffice/phpword": "^1.4.0",
-        "prinsfrank/pdfparser": "^4.4.0",
         "psr/http-client": "^1.0.3",
         "psr/http-message": "^1.0 || ^2.0",
         "psr/log": "^3.0",
@@ -32,7 +31,8 @@
         "elasticsearch/elasticsearch": "This is required for the ElasticsearchVectoreStore.",
         "codewithkyrian/chromadb-php": "This is required for the ChromaDBVectorStore.",
         "opensearch-project/opensearch-php": "This is required for the OpenSearchVectorStore.",
-        "probots-io/pinecone-php": "This is required for the PineconeVectorStore. Use scotteuser/pinecone-php for <= PHP 8.2"
+        "probots-io/pinecone-php": "This is required for the PineconeVectorStore. Use scotteuser/pinecone-php for <= PHP 8.2",
+        "prinsfrank/pdfparser": "This is required by the PrinsFrankTextReader"
     },
     "require-dev": {
         "ext-mongodb": "*",
@@ -51,6 +51,7 @@
         "pestphp/pest-plugin-type-coverage": "^3.0",
         "phpstan/phpstan": "^2.1.19 <2.3.6",
         "predis/predis": "^3.8.0",
+        "prinsfrank/pdfparser": "^v4.4.0",
         "rector/rector": "^2",
         "scotteuser/pinecone-php": "^1.0.4",
         "symfony/cache": "^7.2",
