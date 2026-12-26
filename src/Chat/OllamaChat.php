@@ -211,6 +211,7 @@ class OllamaChat implements ChatInterface
             // may re-process tool_calls that are included in the message history, leading to
             // duplicate tool calls. The tool results are already in $toolsOutput and that's
             // sufficient for Ollama to continue the conversation.
+            // Test tests/Integration/Chat/OllamaChatTest.php 'it can call a function' can enter a loop otherwise
 
             return $this->generateChatRecursive(\array_merge($messages, [$assistantMessage], $toolsOutput));
         }
