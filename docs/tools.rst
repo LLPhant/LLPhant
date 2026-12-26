@@ -166,6 +166,32 @@ your own input provider to the constructor:
     );
 
 
+Check a passage in the PHP manual
+---------------------------------
+
+The `manual lookup example <https://github.com/LLPhant/LLPhant/blob/main/examples/php-manual-lookup/lookup.php>`_
+uses ``FunctionBuilder`` and ``FunctionRunner`` to call a tool directly.
+It searches for an official PHP manual page, reads the first matching page, and
+returns its title, URL and whether the requested text appears in the page.
+This lets you inspect the source before giving the tool to a model.
+
+From the repository root on Linux or macOS, install the optional
+`WebRouter <https://github.com/Nimbleway/webrouter>`_ CLI in a separate Python
+3.11+ environment. The example sends the query to Exa's keyless MCP service
+and the selected public URL to Jina Reader. It uses an empty working directory
+and home for the child process.
+
+.. code-block:: shell
+
+    composer install --no-dev
+    python3 -m venv .venv-web-tools
+    .venv-web-tools/bin/pip install webrouter==0.17.0
+    php examples/php-manual-lookup/lookup.php .venv-web-tools/bin/webrouter \
+        'PHP array_key_exists and isset with null' 'for array keys that correspond to a'
+
+A missing passage applies to that page only. For details of the search and
+extract operations, see the `WebRouter documentation <https://docs.webrouter.net/>`_.
+
 .. role:: raw-html(raw)
    :format: html
 
