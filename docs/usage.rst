@@ -444,6 +444,19 @@ You can use ``OpenAIAudio`` to transcript audio files.
     $audio = new OpenAIAudio();
     $transcription = $audio->transcribe('/path/to/audio.mp3');  //$transcription->text contains transcription
 
+The default model is ``whisper-1``, which OpenAI shuts down on February 26, 2027. You can choose another one, and read what the provider bills in ``usage``.
+
+.. code-block:: php
+
+    $config = new OpenAIConfig();
+    $config->model = OpenAIAudioModel::GptTranscribe->value;
+    $config->modelOptions = ['languages' => ['fr']];  // optional hint; whisper-1 takes 'language' => 'fr'
+    $audio = new OpenAIAudio($config);
+    $transcription = $audio->transcribe('/path/to/audio.mp3');
+    $transcription->usage;  // ['type' => 'duration', 'seconds' => 3], or the tokens for gpt-4o-transcribe
+
+The ``gpt-*`` models do not return ``language`` and ``durationInSeconds``, which are then ``null``.
+
 Translate audio into english
 -----------------------------
 

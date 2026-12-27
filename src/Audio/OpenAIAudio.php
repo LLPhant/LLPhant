@@ -4,21 +4,28 @@ namespace LLPhant\Audio;
 
 use Exception;
 use GuzzleHttp\Client as GuzzleClient;
+use Http\Discovery\Psr18ClientDiscovery;
 use LLPhant\OpenAIConfig;
 use LLPhant\Utility;
 use OpenAI;
 use OpenAI\Contracts\ClientContract;
+use Psr\Http\Client\ClientInterface;
 
 class OpenAIAudio
 {
     private readonly ClientContract $client;
+
+    private ?UsageReadingHttpClient $httpClient = null;
 
     public string $model;
 
     /** @var array<string, mixed> */
     private array $modelOptions = [];
 
-    public function __construct(?OpenAIConfig $config = null)
+    /**
+     * @param  ClientInterface|null  $httpClient  Client sending the requests; ignored when $config brings its own OpenAI client, whose usage cannot be read
+     */
+    public function __construct(?OpenAIConfig $config = null, ?ClientInterface $httpClient = null)
     {
         if ($config instanceof OpenAIConfig && $config->client instanceof ClientContract) {
             $this->client = $config->client;
@@ -36,16 +43,17 @@ class OpenAIAudio
                     ?? (string) Utility::readEnvironment('OPENAI_BASE_URL', 'https://api.openai.com/v1')
                 );
 
-            if ($config?->timeout !== null) {
+            if (! $httpClient instanceof ClientInterface && $config?->timeout !== null) {
                 $options = [
                     'timeout' => $config->timeout,
                     'connect_timeout' => $config->timeout,
                     'read_timeout' => $config->timeout,
                 ];
-                $factory->withHttpClient(new GuzzleClient($options));
+                $httpClient = new GuzzleClient($options);
             }
 
-            $this->client = $factory->make();
+            $this->httpClient = new UsageReadingHttpClient($httpClient ?? Psr18ClientDiscovery::find());
+            $this->client = $factory->withHttpClient($this->httpClient)->make();
         }
         $this->model = $config->model ?? OpenAIAudioModel::Whisper1->value;
         // See https://platform.openai.com/docs/api-reference/audio/createTranscription for possible options
@@ -54,9 +62,11 @@ class OpenAIAudio
 
     public function transcribe(string $fileName): Transcription
     {
-        $response = $this->client->audio()->transcribe([...$this->modelOptions, 'model' => $this->model, 'file' => fopen($fileName, 'r'), 'response_format' => 'verbose_json']);
+        // The gpt-*transcribe models refuse verbose_json: json gives neither the language nor the duration.
+        $format = str_starts_with($this->model, 'gpt-') ? 'json' : 'verbose_json';
+        $response = $this->client->audio()->transcribe([...$this->modelOptions, 'model' => $this->model, 'file' => fopen($fileName, 'r'), 'response_format' => $format]);
 
-        return new Transcription($response->text, $response->language, $response->duration);
+        return new Transcription($response->text, $response->language, $response->duration, $this->httpClient?->usage());
     }
 
     /**
