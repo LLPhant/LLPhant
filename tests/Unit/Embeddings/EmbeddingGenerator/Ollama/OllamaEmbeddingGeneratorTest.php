@@ -152,3 +152,13 @@ it('can use timeout option', function () {
     // This expectation will be removed when using next version of Guzzle
     expect($generator->client->getConfig()['connect_timeout'])->toBe(99.0);
 });
+
+it('tells the reason if the answer has an unexpected format', function (string $body) {
+    $config = new OllamaConfig();
+    $config->model = 'fake-model';
+    $config->url = 'http://fakeurl';
+    $client = new GuzzleClient(['handler' => HandlerStack::create(new MockHandler([new Response(404, [], $body)]))]);
+    $generator = new OllamaEmbeddingGenerator($config, $client);
+
+    expect(fn () => $generator->embedText('text'))->toThrow(\Exception::class, 'model not found');
+})->with(['{"error": "model not found"}', '"model not found"']);
