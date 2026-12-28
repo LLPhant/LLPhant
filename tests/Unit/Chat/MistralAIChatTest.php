@@ -69,3 +69,19 @@ it('returns a stream response using generateChatStream()', function () {
     $response = $chat->generateChatStream([Message::user('here the question')]);
     expect($response)->toBeInstanceof(StreamInterface::class);
 });
+
+it('uses the timeout of the config', function () {
+    // A server that accepts the connection and closes it after two seconds without an answer
+    $code = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n"; $c = stream_socket_accept($s); sleep(2);';
+    $server = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+
+    $config = new MistralAIConfig(apiKey: 'fake-key', url: 'http://'.trim((string) fgets($pipes[1])).'/v1');
+    $config->timeout = 0.2;
+    $chat = new MistralAIChat($config);
+
+    try {
+        expect(fn () => $chat->generateText('hi'))->toThrow(\Exception::class, 'timed out');
+    } finally {
+        proc_terminate($server);
+    }
+});

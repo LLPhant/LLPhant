@@ -29,19 +29,25 @@ class MistralAIChat extends OpenAIChat
             $config->client = $clientFactory
                 ->withApiKey($config->apiKey)
                 ->withBaseUri($config->url)
-                ->withHttpClient($this->createMistralClient())
+                ->withHttpClient($this->createMistralClient($config->timeout))
                 ->make();
         }
         parent::__construct($config, $logger);
     }
 
-    private function createMistralClient(): ClientInterface
+    private function createMistralClient(?float $timeout): ClientInterface
     {
         $stack = HandlerStack::create();
         $stack->push(OpenAIResponseErrorsProcessor::createResponseModifier());
 
-        return new GuzzleClient([
-            'handler' => $stack,
-        ]);
+        $options = ['handler' => $stack];
+
+        if ($timeout !== null) {
+            $options['timeout'] = $timeout;
+            $options['connect_timeout'] = $timeout;
+            $options['read_timeout'] = $timeout;
+        }
+
+        return new GuzzleClient($options);
     }
 }
