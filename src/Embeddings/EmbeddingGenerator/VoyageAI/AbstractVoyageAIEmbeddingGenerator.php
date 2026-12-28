@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LLPhant\Embeddings\EmbeddingGenerator\VoyageAI;
 
 use Exception;
+use GuzzleHttp\Client as GuzzleClient;
 use Http\Discovery\Psr17Factory;
 use Http\Discovery\Psr18ClientDiscovery;
 use LLPhant\Embeddings\Document;
@@ -58,14 +59,24 @@ abstract class AbstractVoyageAIEmbeddingGenerator implements EmbeddingGeneratorI
         if ($config instanceof VoyageAIConfig && $config->client instanceof ClientContract) {
             throw new \RuntimeException('Passing a client to a VoyageAIConfig is no more admitted.');
         }
-        $apiKey = Utility::readEnvironment('VOYAGE_AI_API_KEY');
+        $apiKey = $config?->apiKey ?: Utility::readEnvironment('VOYAGE_AI_API_KEY');
         if (! $apiKey) {
-            throw new Exception('You have to provide a VOYAGE_API_KEY env var to request VoyageAI.');
+            throw new Exception('You have to provide a VOYAGE_AI_API_KEY env var to request VoyageAI.');
         }
         $url = $config->url ?? Utility::readEnvironment('VOYAGE_AI_BASE_URL', 'https://api.voyageai.com/v1');
         $this->uri = $url.'/embeddings';
         $this->apiKey = $apiKey;
-        $this->client = $client ?? Psr18ClientDiscovery::find();
+        if ($client instanceof ClientInterface) {
+            $this->client = $client;
+        } elseif ($config?->timeout !== null) {
+            $this->client = new GuzzleClient([
+                'timeout' => $config->timeout,
+                'connect_timeout' => $config->timeout,
+                'read_timeout' => $config->timeout,
+            ]);
+        } else {
+            $this->client = Psr18ClientDiscovery::find();
+        }
         $this->factory = new Psr17Factory(
             requestFactory: $requestFactory,
             streamFactory: $streamFactory,

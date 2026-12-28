@@ -20,9 +20,13 @@ class VoyageAIConfig extends OpenAIConfig
      *
      * @param  VoyageModelOptions  $modelOptions
      */
-    public function __construct(?string $apiKey = null, string $url = 'https://api.voyageai.com/v1', array $modelOptions = [])
+    public function __construct(?string $apiKey = null, ?string $url = null, array $modelOptions = [])
     {
-        $apiKey ??= Utility::readEnvironment('VOYAGE_AI_API_KEY');
+        // An empty key stops OpenAIConfig from falling back to OPENAI_API_KEY,
+        // so an OpenAI key is never sent to Voyage AI.
+        $apiKey ??= Utility::readEnvironment('VOYAGE_AI_API_KEY') ?? '';
+
+        $url ??= Utility::readEnvironment('VOYAGE_AI_BASE_URL', 'https://api.voyageai.com/v1');
 
         parent::__construct($apiKey, $url, modelOptions: $modelOptions);
     }
