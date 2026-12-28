@@ -10,9 +10,9 @@ Clone your fork, then install the dev dependencies:
 composer install
 ```
 
-You can use the `devx/docker-compose.yml` file to run a local postgresql database with the pgvector extension available.
+To start a local PostgreSQL database with pgvector, run this from the repository root:
 ```bash
-docker-compose up -d
+docker compose -f devx/docker-compose-pgvector.yml up -d
 ```
 
 ## Integration tests environment
