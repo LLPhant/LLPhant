@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LLPhant\Embeddings\EmbeddingGenerator\OpenAI;
 
 use Exception;
+use GuzzleHttp\Client as GuzzleClient;
 use Http\Discovery\Psr17Factory;
 use Http\Discovery\Psr18ClientDiscovery;
 use LLPhant\Embeddings\Document;
@@ -32,6 +33,8 @@ abstract class AbstractOpenAIEmbeddingGenerator implements EmbeddingGeneratorInt
     private readonly StreamFactoryInterface
         &RequestFactoryInterface $factory;
 
+    private ?ClientInterface $httpClientWithTimeout = null;
+
     /**
      * @throws Exception
      */
@@ -50,13 +53,26 @@ abstract class AbstractOpenAIEmbeddingGenerator implements EmbeddingGeneratorInt
         }
         $this->uri = $config->url.'/embeddings';
 
+        if ($config->timeout !== null) {
+            $this->httpClientWithTimeout = new GuzzleClient([
+                'timeout' => $config->timeout,
+                'connect_timeout' => $config->timeout,
+                'read_timeout' => $config->timeout,
+            ]);
+        }
+
         if ($config->client instanceof ClientContract) {
             $this->client = $config->client;
         } else {
-            $this->client = OpenAI::factory()
+            $clientFactory = OpenAI::factory()
                 ->withApiKey($this->apiKey)
-                ->withBaseUri($config->url)
-                ->make();
+                ->withBaseUri($config->url);
+
+            if ($this->httpClientWithTimeout instanceof ClientInterface) {
+                $clientFactory->withHttpClient($this->httpClientWithTimeout);
+            }
+
+            $this->client = $clientFactory->make();
         }
 
         $this->factory = new Psr17Factory(
@@ -145,6 +161,6 @@ abstract class AbstractOpenAIEmbeddingGenerator implements EmbeddingGeneratorInt
             throw new Exception('You have to provide an $apiKey to batch embeddings.');
         }
 
-        return Psr18ClientDiscovery::find();
+        return $this->httpClientWithTimeout ?? Psr18ClientDiscovery::find();
     }
 }

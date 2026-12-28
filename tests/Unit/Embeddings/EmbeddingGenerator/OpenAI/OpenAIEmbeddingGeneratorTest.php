@@ -8,6 +8,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use LLPhant\Embeddings\DocumentUtils;
 use LLPhant\Embeddings\EmbeddingGenerator\OpenAI\AbstractOpenAIEmbeddingGenerator;
+use LLPhant\Embeddings\EmbeddingGenerator\OpenAI\OpenAI3SmallEmbeddingGenerator;
 use LLPhant\OpenAIConfig;
 use Psr\Http\Client\ClientInterface;
 use Tests\Unit\Chat\MockOpenAIClient;
@@ -102,3 +103,22 @@ it('can embed text in non UTF8 encodings', function () {
 
     expect($generator->embedText($japanese))->toBeArray();
 });
+
+it('uses the timeout of the config', function (\Closure $embed) {
+    // A server that accepts the connection and closes it after two seconds without an answer
+    $code = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n"; $c = stream_socket_accept($s); sleep(2);';
+    $server = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+
+    $config = new OpenAIConfig(apiKey: 'fake-key', url: 'http://'.trim((string) fgets($pipes[1])).'/v1');
+    $config->timeout = 0.2;
+    $generator = new OpenAI3SmallEmbeddingGenerator($config);
+
+    try {
+        expect(fn () => $embed($generator))->toThrow(\Exception::class, 'timed out');
+    } finally {
+        proc_terminate($server);
+    }
+})->with([
+    'embedText' => [fn (OpenAI3SmallEmbeddingGenerator $generator): array => $generator->embedText('text')],
+    'embedDocuments' => [fn (OpenAI3SmallEmbeddingGenerator $generator): array => $generator->embedDocuments(DocumentUtils::documents('text'))],
+]);
