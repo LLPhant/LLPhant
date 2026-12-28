@@ -7,6 +7,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use LLPhant\Chat\OpenAIChat;
 use LLPhant\Chat\OpenAIClientFactory;
+use LLPhant\Chat\OpenAIResponsesChat;
 use LLPhant\Exception\HttpException;
 use LLPhant\Exception\MissingParameterException;
 use LLPhant\OpenAIConfig;
@@ -50,4 +51,4 @@ it('needs an api key and an url', function (string $chatClass) {
 
     expect(fn () => new $chatClass($withoutKey))->toThrow(MissingParameterException::class, 'OPENAI_API_KEY')
         ->and(fn () => new $chatClass($withoutUrl))->toThrow(MissingParameterException::class, 'OPENAI_BASE_URL');
-})->with([OpenAIChat::class]);
+})->with([OpenAIChat::class, OpenAIResponsesChat::class]);
