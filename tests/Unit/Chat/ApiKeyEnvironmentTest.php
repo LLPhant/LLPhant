@@ -2,8 +2,10 @@
 
 namespace Tests\Unit\Chat;
 
+use LLPhant\AtlasCloudConfig;
 use LLPhant\Chat\GeminiAIChat;
 use LLPhant\Chat\MistralAIChat;
+use LLPhant\Chat\OpenAIChat;
 use LLPhant\Exception\MissingParameterException;
 use LLPhant\GeminiOpenAIConfig;
 use LLPhant\MistralAIConfig;
@@ -63,5 +65,14 @@ it('does not use OPENAI_API_KEY for Gemini', function () {
 
         expect($config->apiKey)->toBe('')
             ->and(fn () => new GeminiAIChat($config))->toThrow(MissingParameterException::class, 'GEMINI_API_KEY');
+    });
+});
+
+it('does not use OPENAI_API_KEY for Atlas Cloud', function () {
+    withEnvironment(['ATLASCLOUD_API_KEY' => null, 'OPENAI_API_KEY' => 'openai-key'], function () {
+        $config = new AtlasCloudConfig();
+
+        expect($config->apiKey)->toBe('')
+            ->and(fn () => new OpenAIChat($config))->toThrow(MissingParameterException::class);
     });
 });
