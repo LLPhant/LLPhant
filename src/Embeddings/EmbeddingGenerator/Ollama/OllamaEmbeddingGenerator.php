@@ -100,13 +100,14 @@ final class OllamaEmbeddingGenerator implements EmbeddingGeneratorInterface
 
         $response = $this->client->sendRequest($request);
 
-        $searchResults = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+        $contents = $response->getBody()->getContents();
+        $searchResults = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
         if (! is_array($searchResults)) {
-            throw new Exception("Request to Ollama didn't returned an array: ".$response->getBody()->getContents());
+            throw new Exception("Request to Ollama didn't returned an array: ".$contents);
         }
 
         if (! isset($searchResults['embeddings'])) {
-            throw new Exception("Request to Ollama didn't returned expected format: ".$response->getBody()->getContents());
+            throw new Exception("Request to Ollama didn't returned expected format: ".$contents);
         }
 
         return $searchResults['embeddings'][0];
