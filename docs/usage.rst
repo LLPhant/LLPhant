@@ -87,14 +87,14 @@ so you can use it through ``OpenAIChat`` and an OpenAI embedding generator such 
 
     $config = new GisooConfig();
     $config->apiKey = 'your_gisoo_api_key';
-    $config->model = 'gpt-5-mini';
+    $config->model = 'gpt-5.6-luna';
     $chat = new OpenAIChat($config);
     $response = $chat->generateText('what is one + one ?');
 
 If you do not specify an api key, the ``GisooConfig`` tries to read it from the
 ``GISOO_API_KEY`` environment variable; it never falls back to ``OPENAI_API_KEY``.
 The default base URL is ``https://gisoo.pro/api/v1`` and the default model is
-``gpt-5-mini``, which you can change with the ``GISOO_MODEL`` environment variable or replace with
+``gpt-5.6-luna``, which you can change with the ``GISOO_MODEL`` environment variable or replace with
 any model id from the `Gisoo model catalog <https://gisoo.pro/docs/models>`_.
 
 Mistral

@@ -30,7 +30,7 @@ class GisooConfig extends OpenAIConfig
             // so an OpenAI key is never sent to Gisoo.
             apiKey: $apiKey ?? Utility::readEnvironment('GISOO_API_KEY') ?? '',
             url: $url,
-            model: $model ?? Utility::readEnvironment('GISOO_MODEL', 'gpt-5-mini'),
+            model: $model ?? Utility::readEnvironment('GISOO_MODEL', 'gpt-5.6-luna'),
             client: $client,
             modelOptions: $modelOptions,
         );
