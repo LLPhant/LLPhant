@@ -63,7 +63,7 @@ abstract class AbstractVoyageAIEmbeddingGenerator implements EmbeddingGeneratorI
         if (! $apiKey) {
             throw new Exception('You have to provide a VOYAGE_AI_API_KEY env var to request VoyageAI.');
         }
-$url = $config?->url ?? Utility::readEnvironment('VOYAGE_AI_BASE_URL', 'https://api.voyageai.com/v1');
+        $url = $config->url ?? Utility::readEnvironment('VOYAGE_AI_BASE_URL', 'https://api.voyageai.com/v1');
         $this->uri = $url.'/embeddings';
         $this->apiKey = $apiKey;
         if ($client instanceof ClientInterface) {
