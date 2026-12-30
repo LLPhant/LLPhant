@@ -17,6 +17,9 @@ final class UsageReadingHttpClient implements ClientInterface
     /** @var array<string, mixed>|null */
     private ?array $usage = null;
 
+    /** @var list<array{code: string}>|null */
+    private ?array $languages = null;
+
     public function __construct(private readonly ClientInterface $client)
     {
     }
@@ -28,8 +31,9 @@ final class UsageReadingHttpClient implements ClientInterface
         $contents = (string) $response->getBody();
         $json = json_decode($contents, true);
 
-        if (is_array($json) && is_array($json['usage'] ?? null)) {
-            $this->usage = $json['usage'];
+        if (is_array($json)) {
+            $this->usage = $json['usage'] ?? null;
+            $this->languages = $json['languages'] ?? null;
         }
 
         // The body was read: the caller gets a fresh one, seekable or not.
@@ -42,5 +46,13 @@ final class UsageReadingHttpClient implements ClientInterface
     public function usage(): ?array
     {
         return $this->usage;
+    }
+
+    /**
+     * @return list<array{code: string}>|null
+     */
+    public function languages(): ?array
+    {
+        return $this->languages;
     }
 }

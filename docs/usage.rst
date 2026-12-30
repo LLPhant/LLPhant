@@ -444,7 +444,7 @@ You can use ``OpenAIAudio`` to transcript audio files.
     $audio = new OpenAIAudio();
     $transcription = $audio->transcribe('/path/to/audio.mp3');  //$transcription->text contains transcription
 
-The default model is ``whisper-1``, which OpenAI shuts down on February 26, 2027. You can choose another one, and read what the provider bills in ``usage``.
+The default model is ``gpt-transcribe``. You can choose another one with ``OpenAIConfig``: in that case always set the model, because the default of ``OpenAIConfig`` is a chat model.
 
 .. code-block:: php
 
@@ -453,9 +453,15 @@ The default model is ``whisper-1``, which OpenAI shuts down on February 26, 2027
     $config->modelOptions = ['languages' => ['fr']];  // optional hint; whisper-1 takes 'language' => 'fr'
     $audio = new OpenAIAudio($config);
     $transcription = $audio->transcribe('/path/to/audio.mp3');
-    $transcription->usage;  // ['type' => 'duration', 'seconds' => 3], or the tokens for gpt-4o-transcribe
+    $transcription->language;  // 'fr', the first of the detected languages
+    $transcription->languages;  // ['fr'], all the detected languages
+    $transcription->durationInSeconds;  // 3.0
 
-The ``gpt-*`` models do not return ``language`` and ``durationInSeconds``, which are then ``null``.
+What you get depends on the model:
+
+- ``gpt-transcribe`` returns language codes (such as ``en``). The duration is the number of seconds billed by the provider.
+- ``whisper-1``, which OpenAI shuts down on February 26, 2027, returns the language name (such as ``english``) and the duration of the audio.
+- ``gpt-4o-transcribe``, which OpenAI shuts down on February 26, 2027, returns neither: ``language`` is an empty string, ``languages`` is an empty array and ``durationInSeconds`` is ``0.0``.
 
 Translate audio into english
 -----------------------------

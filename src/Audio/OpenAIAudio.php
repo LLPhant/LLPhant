@@ -9,7 +9,6 @@ use LLPhant\OpenAIConfig;
 use LLPhant\Utility;
 use OpenAI;
 use OpenAI\Contracts\ClientContract;
-use Psr\Http\Client\ClientInterface;
 
 class OpenAIAudio
 {
@@ -22,16 +21,13 @@ class OpenAIAudio
     /** @var array<string, mixed> */
     private array $modelOptions = [];
 
-    /**
-     * @param  ClientInterface|null  $httpClient  Client sending the requests; ignored when $config brings its own OpenAI client, whose usage cannot be read
-     */
-    public function __construct(?OpenAIConfig $config = null, ?ClientInterface $httpClient = null)
+    public function __construct(?OpenAIConfig $config = null)
     {
         if ($config instanceof OpenAIConfig && $config->client instanceof ClientContract) {
             $this->client = $config->client;
         } else {
             $apiKey = $config->apiKey ?? Utility::readEnvironment('OPENAI_API_KEY');
-            if (! $apiKey) {
+            if (!$apiKey) {
                 throw new Exception('You have to provide a OPENAI_API_KEY env var to request OpenAI .');
             }
 
@@ -43,7 +39,8 @@ class OpenAIAudio
                     ?? (string) Utility::readEnvironment('OPENAI_BASE_URL', 'https://api.openai.com/v1')
                 );
 
-            if (! $httpClient instanceof ClientInterface && $config?->timeout !== null) {
+            $httpClient = null;
+            if ($config?->timeout !== null) {
                 $options = [
                     'timeout' => $config->timeout,
                     'connect_timeout' => $config->timeout,
@@ -55,7 +52,7 @@ class OpenAIAudio
             $this->httpClient = new UsageReadingHttpClient($httpClient ?? Psr18ClientDiscovery::find());
             $this->client = $factory->withHttpClient($this->httpClient)->make();
         }
-        $this->model = $config->model ?? OpenAIAudioModel::Whisper1->value;
+        $this->model = $config->model ?? OpenAIAudioModel::GptTranscribe->value;
         // See https://platform.openai.com/docs/api-reference/audio/createTranscription for possible options
         $this->modelOptions = $config->modelOptions ?? [];
     }
@@ -66,7 +63,7 @@ class OpenAIAudio
         $format = str_starts_with($this->model, 'gpt-') ? 'json' : 'verbose_json';
         $response = $this->client->audio()->transcribe([...$this->modelOptions, 'model' => $this->model, 'file' => fopen($fileName, 'r'), 'response_format' => $format]);
 
-        return new Transcription($response->text, $response->language, $response->duration, $this->httpClient?->usage());
+        return Transcription::createFrom($response->text, $response->language, $response->duration, $this->httpClient?->usage(), $this->httpClient?->languages());
     }
 
     /**
