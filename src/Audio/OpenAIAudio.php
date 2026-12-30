@@ -75,7 +75,7 @@ class OpenAIAudio
     {
         $parameters = [
             ...$this->modelOptions,
-            'model' => $this->model,
+            'model' => OpenAIAudioModel::Whisper1->value,  // Fix this before 2027-02-28
             'file' => fopen($fileName, 'r'),
             'response_format' => 'verbose_json',
         ];
