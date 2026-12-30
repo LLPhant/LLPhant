@@ -152,6 +152,8 @@ services:
       container_name: ${COMPOSE_PROJECT_NAME}-mongodb-atlas
       restart: on-failure
       image: mongodb/mongodb-atlas-local:8
+      # The replica set stored in the data volume is bound to this name, so it must not change
+      hostname: ${MONGODB_HOSTNAME:-mongodb-atlas}
       ports:
         - "27017:27017"
       environment:
