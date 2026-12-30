@@ -112,3 +112,29 @@ it('can read docx preserving new lines', function () {
     expect($documents)->toHaveCount(1)
         ->and($documents[0]->content)->toEqual($text);
 });
+
+it('reads pdf and docx files that have no extension', function (string $docName, string $expectedContent, array $extensions) {
+    // Upload temp files, such as /tmp/phpA1b2C3, have no extension
+    $filePath = tempnam(sys_get_temp_dir(), 'llphant');
+    copy(__DIR__.'/FilesTestDirectory/'.$docName, $filePath);
+
+    $documents = (new FileDataReader($filePath, Document::class, $extensions))->getDocuments();
+    unlink($filePath);
+
+    expect($documents)->toHaveCount(1)
+        ->and($documents[0]->content)->toStartWith($expectedContent);
+})->with([
+    ['data-pdf.pdf', 'This data is from a pdf', []],
+    ['data.docx', 'This data is from a docx', []],
+    ['data-pdf.pdf', 'This data is from a pdf', ['pdf']],
+]);
+
+it('leaves other files without extension untouched', function () {
+    $filePath = tempnam(sys_get_temp_dir(), 'llphant');
+    file_put_contents($filePath, 'plain text');
+
+    $documents = (new FileDataReader($filePath))->getDocuments();
+    unlink($filePath);
+
+    expect($documents[0]->content)->toBe('plain text');
+});
