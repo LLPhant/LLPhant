@@ -20,6 +20,97 @@ You can also create an OpenAIConfig object and pass it to the constructor of the
     $config->apiKey = 'fakeapikey';
     $chat = new OpenAIChat($config);
 
+OpenAI Responses API
+^^^^^^^^^^^^^^^^^^^^
+
+``OpenAIChat`` uses the Chat Completions API. To use the newer
+`Responses API <https://platform.openai.com/docs/api-reference/responses>`_, use ``OpenAIResponsesChat``.
+It implements the same ``ChatInterface`` and takes the same ``OpenAIConfig``.
+
+.. code-block:: php
+
+    $chat = new OpenAIResponsesChat(new OpenAIConfig());
+    $chat->setSystemMessage('You are a helpful assistant');
+    $response = $chat->generateText('what is one + one ?');
+
+Text generation, chat history, streaming, tools and vision messages work as with ``OpenAIChat``.
+Some details differ:
+
+* The system message is sent as the ``instructions`` parameter.
+* Model options are sent as request parameters, so use the names of the Responses API, for example
+  ``max_output_tokens``, ``reasoning`` and ``text`` instead of ``max_tokens``, ``reasoning_effort`` and ``response_format``.
+  Hosted tools in the ``tools`` option, such as ``['type' => 'web_search']``, are sent next to your LLPhant tools.
+* OpenAI stores the responses by default. Set the ``store`` option to ``false`` to turn this off.
+* With tools, ``OpenAIChat`` turns off the reasoning of some models, because the Chat Completions API requires it.
+  ``OpenAIResponsesChat`` keeps the default of the model. Use the ``reasoning`` option to change it.
+* During a tool loop each follow-up request continues the previous response with ``previous_response_id``,
+  so OpenAI keeps the reasoning and the loaded tools of the turn.
+  With the ``conversation`` option, the conversation keeps them instead.
+  If you set ``store`` to ``false``, the output items are sent back as input, and ``include`` defaults to
+  ``['reasoning.encrypted_content']`` so the model keeps its reasoning between the calls.
+  Set ``include`` yourself to replace this default, for example to ``[]`` for a model without reasoning.
+  Do not combine ``store`` set to ``false`` with hosted tools and your own tools in one chat:
+  the OpenAI client drops some fields of the hosted tool calls, so they cannot be sent back intact.
+* The tool calls of a response cut off by ``max_output_tokens`` are not run.
+  With the ``conversation`` option, such a call, or a call whose tool threw an exception, may stay unanswered in the conversation.
+  Start a new conversation if the API rejects the next request.
+* If OpenAI reports a failed response, an ``HttpException`` with its error message is thrown.
+  The same happens for a response that is not finished, so the ``background`` option works with streaming only.
+* If the model comments on its work before the final answer, ``generateText()`` and ``generateChat()`` return the final answer only.
+  A stream contains the comments too.
+* ``requiredFunction`` forces a tool in the first request of a turn only. Use it with a tool added by ``addTool()``.
+  The same applies to a ``tool_choice`` model option that forces a tool call, such as ``required``.
+  With ``generateChatOrReturnFunctionToCall()`` every call counts as a first request,
+  so reset ``requiredFunction`` before you send the tool results.
+  The OpenAI client does not support a ``tool_choice`` of type ``allowed_tools``, ``mcp``, ``image_generation`` or ``code_interpreter`` yet.
+* ``getLastResponse()`` returns an ``OpenAI\Responses\Responses\CreateResponse``.
+* Tool results need the id of their tool call: use ``Message::toolResult($result, $toolCallId)``.
+  ``Message::functionResult()`` is not supported.
+
+.. code-block:: php
+
+    $config = new OpenAIConfig(modelOptions: [
+        'max_output_tokens' => 500,
+        'reasoning' => ['effort' => 'low'],
+    ]);
+    $chat = new OpenAIResponsesChat($config);
+
+Tool search
+~~~~~~~~~~~
+
+With many tools, sending every tool definition in every request fills the context.
+`Tool search <https://developers.openai.com/api/docs/guides/tools-tool-search>`_ lets the model load tools only when it needs them.
+``OpenAIResponsesChat`` uses the hosted tool search: OpenAI runs the search, your code only runs the tools.
+It needs ``gpt-5.4`` or a later model.
+
+Group related tools in a namespace with a clear description. The model sees the name and the description
+of the namespace and loads its tools on demand. OpenAI recommends fewer than 10 tools per namespace.
+
+.. code-block:: php
+
+    $chat = new OpenAIResponsesChat();
+
+    // Always available
+    $chat->addTool(FunctionBuilder::buildFunctionInfo($helpdesk, 'createTicket'));
+
+    // Loaded through tool search
+    $chat->addToolNamespace('crm', 'CRM tools for customer lookup and order management.', [
+        FunctionBuilder::buildFunctionInfo($crm, 'findCustomer'),
+        FunctionBuilder::buildFunctionInfo($crm, 'listOpenOrders'),
+    ]);
+    $chat->addDeferredTool(FunctionBuilder::buildFunctionInfo($shipping, 'getShippingEta'));
+
+    $response = $chat->generateText('Which orders of customer ACME are still open?');
+
+Adding a deferred tool or a deferred namespace turns on the tool search.
+Pass ``false`` as the fourth argument of ``addToolNamespace()`` to group tools without deferring them.
+``setTools()`` replaces the tools added with ``addTool()`` only.
+
+Let ``generateText()``, ``generateChat()`` or ``generateChatStream()`` run the tools of a tool search.
+``generateChatOrReturnFunctionToCall()`` returns the functions to call, but the chat history you build from them
+with ``Message`` objects keeps neither the tool search nor the namespace of a call.
+Give every tool a unique name if you use this flow with tool search.
+
 Atlas Cloud
 -----------
 
