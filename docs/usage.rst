@@ -137,6 +137,28 @@ on port 17434, so you can use it through ``OllamaChat`` and ``OllamaEmbeddingGen
 The default base URL is ``http://localhost:17434/api/``; override the host with the
 ``LLMMAN_HOST`` environment variable (``[host][:port]``).
 
+Rapid-MLX
+---------
+
+`Rapid-MLX <https://github.com/raullenchai/Rapid-MLX>`_ is a local inference server for Apple Silicon
+with an OpenAI-compatible API, so you can use it through ``OpenAIChat`` with the dedicated
+``RapidMlxConfig`` helper. Start a model first:
+
+.. code-block:: bash
+
+    pip install rapid-mlx
+    rapid-mlx serve qwen3.5-4b-4bit --port 8000
+
+.. code-block:: php
+
+    $config = new RapidMlxConfig();
+    $chat = new OpenAIChat($config);
+
+The default base URL is ``http://localhost:8000/v1`` and the default model is ``default``, which
+selects the model the server was started with; you can change it with the ``RAPID_MLX_MODEL``
+environment variable. No API key is needed unless the server was started with ``RAPID_MLX_API_KEY``,
+in which case ``RapidMlxConfig`` reads the same variable; it never falls back to ``OPENAI_API_KEY``.
+
 Anthropic
 ---------
 
