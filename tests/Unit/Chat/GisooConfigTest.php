@@ -24,7 +24,7 @@ it('uses gisoo defaults', function () {
 
     expect($config->apiKey)->toBe('test-key')
         ->and($config->url)->toBe('https://gisoo.pro/api/v1')
-        ->and($config->model)->toBe('gpt-5-mini');
+        ->and($config->model)->toBe('gpt-5.6-luna');
 });
 
 it('reads api key from environment', function () {
@@ -62,7 +62,7 @@ it('falls back to the default model when GISOO_MODEL is set but empty', function
 
     $config = new GisooConfig('test-key');
 
-    expect($config->model)->toBe('gpt-5-mini');
+    expect($config->model)->toBe('gpt-5.6-luna');
 });
 
 it('allows overriding url, model and model options', function () {
