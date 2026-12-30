@@ -10,7 +10,6 @@ use LLPhant\Embeddings\EmbeddingGenerator\OpenAI\OpenAI3LargeEmbeddingGenerator;
 use LLPhant\Embeddings\VectorStores\Doctrine\ODM\DoctrineODMEmbeddingEntityBase;
 use LLPhant\Embeddings\VectorStores\Doctrine\ODM\DoctrineODMVectorStore;
 use MongoDB\Client;
-use Tests\Integration\Embeddings\VectorStores\Doctrine\ODM\Document\DocumentWithoutVectorField;
 use Tests\Integration\Embeddings\VectorStores\Doctrine\ODM\Document\MultipleVectorFieldsDocument;
 use Tests\Integration\Embeddings\VectorStores\Doctrine\ODM\Document\MultipleVectorIndexesDocument;
 use Tests\Integration\Embeddings\VectorStores\Doctrine\ODM\Document\SampleDocument;
@@ -193,11 +192,11 @@ describe('DoctrineODMVectorStore', function () {
             MultipleVectorFieldsDocument::class,
         );
 
-        $vectorStore->similaritySearch([]);
+        $vectorStore->similaritySearch([], additionalArguments: ['path' => 'missing']);
     })->throws(
         sprintf(
             'No vector field found on document class %s for index name %s.',
-            DocumentWithoutVectorField::class,
+            MultipleVectorFieldsDocument::class,
             'default',
         )
     );
