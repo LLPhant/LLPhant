@@ -322,7 +322,7 @@ class OpenAIResponsesChat implements ChatInterface
 
         // Follow-up requests are never streamed, and these options would leave them without an answer
         if ($isToolLoopFollowUp) {
-            unset($openAiArgs['background'], $openAiArgs['stream_options']);
+            unset($openAiArgs['background'], $openAiArgs['stream_options'], $openAiArgs['stream']);
         }
 
         // A forced tool choice applies to the first request only, otherwise the model could never give its final answer
@@ -625,8 +625,10 @@ class OpenAIResponsesChat implements ChatInterface
                     yield $this->generateChatRecursive($nextRequest['input'], $nextRequest['previousResponseId'], true);
                 }
 
-                break;
+                return;
             }
+
+            throw new HttpException('The OpenAI Responses API stream ended before a terminal response was received.');
         };
 
         return Utils::streamFor($generator($stream));
