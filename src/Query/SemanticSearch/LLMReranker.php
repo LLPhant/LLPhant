@@ -72,7 +72,7 @@ class LLMReranker implements RetrievedDocumentsTransformer
         if (\count($matches) !== 2) {
             throw new \Exception('Invalid input format. Expected "Relevance order: <numbers>"');
         }
-        $relevanceOrder = array_map('intval', explode(', ', $matches[1]));
+        $relevanceOrder = array_map('intval', explode(',', $matches[1]));
 
         if (count($relevanceOrder) !== count($documents)) {
             throw new \Exception('The relevance order does not match the input array size.');

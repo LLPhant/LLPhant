@@ -27,7 +27,7 @@ class MultiQuery implements QueryTransformer
         $this->chat->setSystemMessage($this->prompt);
         $response = $this->chat->generateText($query);
 
-        $splitStrings = explode("\n", $response);
+        $splitStrings = array_filter(array_map('trim', explode("\n", $response)), fn (string $line): bool => $line !== '');
 
         return [$query, ...$splitStrings];
     }
