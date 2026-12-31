@@ -133,3 +133,17 @@ it('keeps the metadata on every chunk', function () {
         expect($chunk->metadata)->toBe(['itemId' => 42]);
     }
 });
+
+it('does not lose a "0" when splitting', function (string $content, int $maxLength, array $expected) {
+    $document = new Document();
+    $document->content = $content;
+
+    $result = DocumentSplitter::splitDocument($document, $maxLength);
+
+    expect(array_map(fn (Document $chunk): string => $chunk->content, $result))->toBe($expected);
+})->with([
+    'as the whole content' => ['0', 10, ['0']],
+    'as the last chunk' => ['total 0', 5, ['total', '0']],
+    'at the start of a chunk' => ['total 0 apples', 5, ['total', '0', 'apples']],
+    'before a word that fits with it' => ['total 0 1', 5, ['total', '0 1']],
+]);
