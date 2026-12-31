@@ -12,7 +12,7 @@ class DocumentSplitter
     public static function splitDocument(Document $document, int $maxLength = 1000, string $separator = ' ', int $wordOverlap = 0, bool $keepSeparator = false): array
     {
         $text = $document->content;
-        if (empty($text)) {
+        if ($text === '') {
             return [];
         }
         if ($maxLength <= 0) {
@@ -79,8 +79,8 @@ class DocumentSplitter
         $chunks = [];
         $currentChunk = '';
         foreach ($words as $word) {
-            if (strlen($currentChunk.$separator.$word) <= $maxLength || empty($currentChunk)) {
-                if (empty($currentChunk)) {
+            if (strlen($currentChunk.$separator.$word) <= $maxLength || $currentChunk === '') {
+                if ($currentChunk === '') {
                     $currentChunk = $word;
                 } else {
                     $currentChunk .= $separator.$word;
@@ -91,7 +91,7 @@ class DocumentSplitter
             }
         }
 
-        if (! empty($currentChunk)) {
+        if ($currentChunk !== '') {
             $chunks[] = trim($currentChunk);
         }
 
