@@ -5,26 +5,31 @@ declare(strict_types=1);
 namespace LLPhant\Tool;
 
 use GuzzleHttp\Client;
-use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Utils;
 use InvalidArgumentException;
 use LLPhant\Utility;
+use Psr\Http\Client\ClientInterface;
 use RuntimeException;
 use stdClass;
 use Throwable;
 
 class ContextSearch extends ToolBase
 {
+    private const MAX_RESPONSE_BYTES = 2_097_152;
+
+    private const SIZE_LIMIT_ERROR = 'Context search response exceeded the size limit.';
+
     private readonly string $apiKey;
 
-    private readonly ClientInterface $client;
-
-    public function __construct(#[\SensitiveParameter] ?string $apiKey = null, bool $verbose = false, ?ClientInterface $client = null)
-    {
+    public function __construct(
+        #[\SensitiveParameter] ?string $apiKey = null,
+        bool $verbose = false,
+        private readonly ?ClientInterface $client = null,
+    ) {
         parent::__construct($verbose);
         $this->apiKey = $apiKey ?? Utility::readEnvironment('CONTEXT_DEV_API_KEY') ?? '';
-        $this->client = $client ?? new Client();
         $this->wasSuccessful = false;
     }
 
@@ -45,31 +50,21 @@ class ContextSearch extends ToolBase
             throw new InvalidArgumentException('Context search requires a query of 1 to 500 characters and 1 to 100 results.');
         }
 
-        $body = Utils::streamFor('');
         $overflow = false;
-        $sink = FnStream::decorate($body, ['write' => static function (string $data) use ($body, &$overflow): int {
-            if ($body->tell() + strlen($data) > 2097152) {
-                $overflow = true;
-
-                return 0;
-            }
-
-            return $body->write($data);
-        }]);
         try {
-            $response = $this->client->request('POST', 'https://api.context.dev/v1/web/search', [
-                'headers' => ['Authorization' => 'Bearer '.$this->apiKey],
-                'json' => ['query' => $query, 'numResults' => $numResults, 'highlightsOptions' => ['enabled' => true]],
-                'timeout' => 30,
-                'allow_redirects' => false,
-                'http_errors' => false,
-                'sink' => $sink,
-            ]);
+            $client = $this->client ?? self::defaultClient($overflow);
+            $request = new Request('POST', 'https://api.context.dev/v1/web/search', [
+                'Authorization' => 'Bearer '.$this->apiKey,
+                'Content-Type' => 'application/json',
+            ], json_encode([
+                'query' => $query, 'numResults' => $numResults, 'highlightsOptions' => ['enabled' => true],
+            ], JSON_THROW_ON_ERROR));
+            $response = $client->sendRequest($request);
+            $status = $response->getStatusCode();
         } catch (Throwable) {
-            throw new RuntimeException('Context search request failed or timed out.');
+            throw new RuntimeException($overflow ? self::SIZE_LIMIT_ERROR : 'Context search request failed or timed out.');
         }
 
-        $status = $response->getStatusCode();
         if ($status !== 200) {
             throw new RuntimeException(match ($status) {
                 401, 403 => 'Context search authentication failed. Check CONTEXT_DEV_API_KEY.',
@@ -83,10 +78,14 @@ class ContextSearch extends ToolBase
             if ($responseBody->isSeekable()) {
                 $responseBody->rewind();
             }
-            $content = Utils::copyToString($responseBody, 2097153);
-            if ($overflow || strlen($content) > 2097152) {
-                throw new RuntimeException('Context search response exceeded the size limit.');
-            }
+            $content = Utils::copyToString($responseBody, self::MAX_RESPONSE_BYTES + 1);
+        } catch (Throwable) {
+            throw new RuntimeException('Context search returned an invalid response.');
+        }
+        if ($overflow || strlen($content) > self::MAX_RESPONSE_BYTES) {
+            throw new RuntimeException(self::SIZE_LIMIT_ERROR);
+        }
+        try {
             $data = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             throw new RuntimeException('Context search returned an invalid response.');
@@ -142,5 +141,21 @@ class ContextSearch extends ToolBase
         $this->wasSuccessful = true;
 
         return $this->lastResponse;
+    }
+
+    private static function defaultClient(bool &$overflow): ClientInterface
+    {
+        $body = Utils::streamFor('');
+        $sink = FnStream::decorate($body, ['write' => static function (string $data) use ($body, &$overflow): int {
+            if ($body->tell() + strlen($data) > self::MAX_RESPONSE_BYTES) {
+                $overflow = true;
+
+                return 0;
+            }
+
+            return $body->write($data);
+        }]);
+
+        return new Client(['timeout' => 30, 'allow_redirects' => false, 'sink' => $sink]);
     }
 }

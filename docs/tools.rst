@@ -117,9 +117,13 @@ the result labels the search description as a summary instead.
     $answer = $chat->generateText('Find the official PHP named arguments documentation.');
 
 You can also call ``$search->search('PHP named arguments', numResults: 5)`` directly.
-Search accepts 1–100 results, uses a 30-second timeout and returns an empty string
-when no results are found. Authentication, provider and malformed-response failures
-throw an exception. No API key is included in the tool schema.
+Search accepts 1–100 results and returns an empty string when no results are found.
+Authentication errors, provider failures, malformed responses and responses over
+2 MiB throw an exception. No API key is included in the tool schema.
+
+The default HTTP client uses a 30-second timeout and does not follow redirects.
+If you pass a PSR-18 client via the ``client`` argument, configure its timeout and
+disable redirects on that client.
 
 
 Human-in-the-Loop
