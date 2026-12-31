@@ -41,3 +41,16 @@ it('Returns an array whose first line is the best document', function () {
     expect(count($reranked))->toBe($nrOfOutputDocuments)
         ->and($reranked[0]->content)->toBe('Giuseppe Verdi wrote "La Traviata" in  1853');
 });
+
+it('reads the relevance order however the numbers are separated', function (string $answer) {
+    $mockChat = Mockery::mock(ChatInterface::class);
+    $mockChat->allows(['setSystemMessage' => null, 'generateText' => $answer]);
+
+    $reranked = (new LLMReranker($mockChat, 3))->transformDocuments(['Question'], DocumentUtils::documents('a', 'b', 'c'));
+
+    expect(array_map(fn ($document) => $document->content, $reranked))->toBe(['c', 'a', 'b']);
+})->with([
+    'Relevance order: 3,1,2',
+    'Relevance order: 3 , 1 , 2',
+    "Relevance order: 3, 1, 2.\r\n",
+]);
