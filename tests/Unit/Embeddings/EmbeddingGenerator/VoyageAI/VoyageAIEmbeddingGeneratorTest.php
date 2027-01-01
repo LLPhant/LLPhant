@@ -12,22 +12,27 @@ use Psr\Http\Message\ResponseInterface;
 
 function voyageGeneratorAnswering(int $status, string $body): Voyage3EmbeddingGenerator
 {
+    $previousApiKey = getenv('VOYAGE_AI_API_KEY');
     putenv('VOYAGE_AI_API_KEY=fake-key');
 
-    // A PSR-18 client does not throw on 4xx/5xx responses
-    $client = new class($status, $body) implements ClientInterface
-    {
-        public function __construct(private readonly int $status, private readonly string $body)
+    try {
+        // A PSR-18 client does not throw on 4xx/5xx responses
+        $client = new class($status, $body) implements ClientInterface
         {
-        }
+            public function __construct(private readonly int $status, private readonly string $body)
+            {
+            }
 
-        public function sendRequest(RequestInterface $request): ResponseInterface
-        {
-            return new Response($this->status, [], $this->body);
-        }
-    };
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                return new Response($this->status, [], $this->body);
+            }
+        };
 
-    return new Voyage3EmbeddingGenerator(new VoyageAIConfig(), $client);
+        return new Voyage3EmbeddingGenerator(new VoyageAIConfig(), $client);
+    } finally {
+        putenv($previousApiKey === false ? 'VOYAGE_AI_API_KEY' : 'VOYAGE_AI_API_KEY='.$previousApiKey);
+    }
 }
 
 it('throws the API error when embedding a text fails', function () {
