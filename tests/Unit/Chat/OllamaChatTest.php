@@ -184,17 +184,7 @@ it('sends correct payload for tools', function () {
         },
         {
           "role": "assistant",
-          "content": "",
-          "tool_calls": [
-            {
-              "function": {
-                "name": "currentWeatherForLocation",
-                "arguments": {
-                  "location": "Venice"
-                }
-              }
-            }
-          ]
+          "content": ""
         },
         {
           "role": "tool",
@@ -374,13 +364,15 @@ it('OllamaChat generateChat loops for MULTIPLE rounds of tool calls and maintain
     $payload = Utility::decodeJson($lastRequest->getBody()->getContents());
     $messages = $payload['messages'];
 
-    // Expected messages: system (if any), user, assistant (tool call), tool (result)
+    // Expected messages: system (if any), user, assistant, tool (result)
     // OllamaChat adds system message automatically if set.
+    // Note: We do NOT include tool_calls in the assistant message for Ollama as it may
+    // cause duplicate tool calls.
 
     $assistantMessageFound = false;
     $toolMessageFound = false;
     foreach ($messages as $msg) {
-        if ($msg['role'] === 'assistant' && isset($msg['tool_calls'])) {
+        if ($msg['role'] === 'assistant') {
             $assistantMessageFound = true;
         }
         if ($msg['role'] === 'tool') {
@@ -388,8 +380,76 @@ it('OllamaChat generateChat loops for MULTIPLE rounds of tool calls and maintain
         }
     }
 
-    expect($assistantMessageFound)->toBeTrue('Assistant message with tool_calls is missing from history');
+    expect($assistantMessageFound)->toBeTrue('Assistant message is missing from history');
     expect($toolMessageFound)->toBeTrue('Tool result message is missing from history');
+});
+
+it('OllamaChat generateChat sends tool results that are not strings back to the model', function () {
+    $toolCallAnswer = <<<'JSON'
+    {
+      "message": {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {"function": {"name": "tool1", "arguments": {}}},
+          {"function": {"name": "tool2", "arguments": {}}}
+        ]
+      },
+      "done": true
+    }
+    JSON;
+
+    $finalAnswer = <<<'JSON'
+    {
+      "message": {
+        "role": "assistant",
+        "content": "Final Answer"
+      },
+      "done": true
+    }
+    JSON;
+
+    $mock = new MockHandler([
+        new Response(200, [], $toolCallAnswer),
+        new Response(200, [], $finalAnswer),
+    ]);
+    $client = new Client(['handler' => HandlerStack::create($mock)]);
+
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $chat = new OllamaChat($config);
+    $chat->client = $client;
+
+    $obj = new class
+    {
+        /** @return array<string, int> */
+        public function tool1(): array
+        {
+            return ['temperature' => 20];
+        }
+
+        public function tool2(): int
+        {
+            return 42;
+        }
+    };
+
+    $chat->addTool(new FunctionInfo('tool1', $obj, 'desc', []));
+    $chat->addTool(new FunctionInfo('tool2', $obj, 'desc', []));
+
+    $response = $chat->generateChat([Message::user('trigger tools')]);
+
+    expect($response)->toBe('Final Answer');
+
+    $payload = Utility::decodeJson($mock->getLastRequest()->getBody()->getContents());
+    $toolContents = [];
+    foreach ($payload['messages'] as $msg) {
+        if ($msg['role'] === 'tool') {
+            $toolContents[] = $msg['content'];
+        }
+    }
+
+    expect($toolContents)->toBe(['{"temperature":20}', '42']);
 });
 
 it('stops at tool call in generateTextOrReturnFunctionToCall', function () {
@@ -515,4 +575,74 @@ it('recovers a malformed tool call from message content', function () {
     expect($answer)->toBe('Done')
         ->and($mailer->lastMessage)->toStartWith('The email has been sent to student@foo.com with the subject Marie Curie Information')
         ->and($chat->lastFunctionCalled()?->definition->name)->toBe('sendMail');
+});
+
+function ollamaStreamPayload(OllamaChat $chat, MockHandler $mock): array
+{
+    return Utility::decodeJson($mock->getLastRequest()->getBody()->getContents());
+}
+
+it('OllamaChat generateStreamOfText sends the system message', function () {
+    $mock = new MockHandler([new Response(200, [], '')]);
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create($mock)]);
+    $chat->setSystemMessage('You are a pirate');
+
+    $chat->generateStreamOfText('this is the prompt question');
+
+    expect(ollamaStreamPayload($chat, $mock)['system'])->toBe('You are a pirate');
+});
+
+it('OllamaChat generateStreamOfText leaves out the system message when none is set', function () {
+    $mock = new MockHandler([new Response(200, [], '')]);
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create($mock)]);
+
+    $chat->generateStreamOfText('this is the prompt question');
+
+    expect(ollamaStreamPayload($chat, $mock))->not->toHaveKey('system');
+});
+
+it('OllamaChat generateStreamOfText sends the json format when it is enabled', function () {
+    $mock = new MockHandler([new Response(200, [], '')]);
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $config->formatJson = true;
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create($mock)]);
+
+    $chat->generateStreamOfText('this is the prompt question');
+
+    expect(ollamaStreamPayload($chat, $mock)['format'])->toBe('json');
+});
+
+it('OllamaChat generateChatStream sends the json format when it is enabled', function () {
+    $mock = new MockHandler([new Response(200, [], '')]);
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $config->formatJson = true;
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create($mock)]);
+
+    $chat->generateChatStream([Message::user('test')]);
+
+    expect(ollamaStreamPayload($chat, $mock)['format'])->toBe('json');
+});
+
+it('OllamaChat streams leave out the json format by default', function () {
+    $mock = new MockHandler([new Response(200, [], ''), new Response(200, [], '')]);
+    $config = new OllamaConfig();
+    $config->model = 'test';
+    $chat = new OllamaChat($config);
+    $chat->client = new Client(['handler' => HandlerStack::create($mock)]);
+
+    $chat->generateStreamOfText('this is the prompt question');
+    expect(ollamaStreamPayload($chat, $mock))->not->toHaveKey('format');
+
+    $chat->generateChatStream([Message::user('test')]);
+    expect(ollamaStreamPayload($chat, $mock))->not->toHaveKey('format');
 });

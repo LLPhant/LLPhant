@@ -26,7 +26,9 @@ class AtlasCloudConfig extends OpenAIConfig
         array $modelOptions = [],
     ) {
         parent::__construct(
-            apiKey: $apiKey ?? Utility::readEnvironment('ATLASCLOUD_API_KEY'),
+            // An empty key stops OpenAIConfig from falling back to OPENAI_API_KEY,
+            // so an OpenAI key is never sent to Atlas Cloud.
+            apiKey: $apiKey ?? Utility::readEnvironment('ATLASCLOUD_API_KEY') ?? '',
             url: $url,
             model: $model ?? Utility::readEnvironment('ATLASCLOUD_MODEL', 'qwen/qwen3.5-flash'),
             client: $client,

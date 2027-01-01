@@ -97,6 +97,35 @@ This method gets in input a string describing the location and returns a string 
     $answer = $chat->generateText('What is the weather in Venice?');
 
 
+Web search with Context.dev
+---------------------------
+
+``ContextSearch`` is an optional web search tool. Set ``CONTEXT_DEV_API_KEY`` or pass
+an API key to its constructor. Requests use your Context.dev API credits and return
+source URLs with query-relevant Highlights by default. If Highlights are unavailable,
+the result labels the search description as a summary instead.
+
+.. code-block:: php
+
+    use LLPhant\Chat\FunctionInfo\FunctionBuilder;
+    use LLPhant\Chat\OpenAIChat;
+    use LLPhant\Tool\ContextSearch;
+
+    $search = new ContextSearch();
+    $chat = new OpenAIChat();
+    $chat->addTool(FunctionBuilder::buildFunctionInfo($search, 'search'));
+    $answer = $chat->generateText('Find the official PHP named arguments documentation.');
+
+You can also call ``$search->search('PHP named arguments', numResults: 5)`` directly.
+Search accepts 1–100 results and returns an empty string when no results are found.
+Authentication errors, provider failures, malformed responses and responses over
+2 MiB throw an exception. No API key is included in the tool schema.
+
+The default HTTP client uses a 30-second timeout and does not follow redirects.
+If you pass a PSR-18 client via the ``client`` argument, configure its timeout and
+disable redirects on that client.
+
+
 Human-in-the-Loop
 -----------------
 
@@ -165,6 +194,32 @@ your own input provider to the constructor:
         }
     );
 
+
+Check a passage in the PHP manual
+---------------------------------
+
+The `manual lookup example <https://github.com/LLPhant/LLPhant/blob/main/examples/php-manual-lookup/lookup.php>`_
+uses ``FunctionBuilder`` and ``FunctionRunner`` to call a tool directly.
+It searches for an official PHP manual page, reads the first matching page, and
+returns its title, URL and whether the requested text appears in the page.
+This lets you inspect the source before giving the tool to a model.
+
+From the repository root on Linux or macOS, install the optional
+`WebRouter <https://github.com/Nimbleway/webrouter>`_ CLI in a separate Python
+3.11+ environment. The example sends the query to Exa's keyless MCP service
+and the selected public URL to Jina Reader. It uses an empty working directory
+and home for the child process.
+
+.. code-block:: shell
+
+    composer install --no-dev
+    python3 -m venv .venv-web-tools
+    .venv-web-tools/bin/pip install webrouter==0.17.0
+    php examples/php-manual-lookup/lookup.php .venv-web-tools/bin/webrouter \
+        'PHP array_key_exists and isset with null' 'for array keys that correspond to a'
+
+A missing passage applies to that page only. For details of the search and
+extract operations, see the `WebRouter documentation <https://docs.webrouter.net/>`_.
 
 .. role:: raw-html(raw)
    :format: html

@@ -4,6 +4,7 @@ namespace LLPhant\Audio;
 
 use Exception;
 use GuzzleHttp\Client as GuzzleClient;
+use Http\Discovery\Psr18ClientDiscovery;
 use LLPhant\OpenAIConfig;
 use LLPhant\Utility;
 use OpenAI;
@@ -12,6 +13,8 @@ use OpenAI\Contracts\ClientContract;
 class OpenAIAudio
 {
     private readonly ClientContract $client;
+
+    private ?UsageReadingHttpClient $httpClient = null;
 
     public string $model;
 
@@ -24,7 +27,7 @@ class OpenAIAudio
             $this->client = $config->client;
         } else {
             $apiKey = $config->apiKey ?? Utility::readEnvironment('OPENAI_API_KEY');
-            if (! $apiKey) {
+            if (!$apiKey) {
                 throw new Exception('You have to provide a OPENAI_API_KEY env var to request OpenAI .');
             }
 
@@ -36,27 +39,31 @@ class OpenAIAudio
                     ?? (string) Utility::readEnvironment('OPENAI_BASE_URL', 'https://api.openai.com/v1')
                 );
 
+            $httpClient = null;
             if ($config?->timeout !== null) {
                 $options = [
                     'timeout' => $config->timeout,
                     'connect_timeout' => $config->timeout,
                     'read_timeout' => $config->timeout,
                 ];
-                $factory->withHttpClient(new GuzzleClient($options));
+                $httpClient = new GuzzleClient($options);
             }
 
-            $this->client = $factory->make();
+            $this->httpClient = new UsageReadingHttpClient($httpClient ?? Psr18ClientDiscovery::find());
+            $this->client = $factory->withHttpClient($this->httpClient)->make();
         }
-        $this->model = $config->model ?? OpenAIAudioModel::Whisper1->value;
+        $this->model = $config->model ?? OpenAIAudioModel::GptTranscribe->value;
         // See https://platform.openai.com/docs/api-reference/audio/createTranscription for possible options
         $this->modelOptions = $config->modelOptions ?? [];
     }
 
     public function transcribe(string $fileName): Transcription
     {
-        $response = $this->client->audio()->transcribe([...$this->modelOptions, 'model' => $this->model, 'file' => fopen($fileName, 'r'), 'response_format' => 'verbose_json']);
+        // The gpt-*transcribe models refuse verbose_json: json gives neither the language nor the duration.
+        $format = str_starts_with($this->model, 'gpt-') ? 'json' : 'verbose_json';
+        $response = $this->client->audio()->transcribe([...$this->modelOptions, 'model' => $this->model, 'file' => fopen($fileName, 'r'), 'response_format' => $format]);
 
-        return new Transcription($response->text, $response->language, $response->duration);
+        return Transcription::createFrom($response->text, $response->language, $response->duration, $this->httpClient?->usage(), $this->httpClient?->languages());
     }
 
     /**
@@ -68,7 +75,7 @@ class OpenAIAudio
     {
         $parameters = [
             ...$this->modelOptions,
-            'model' => $this->model,
+            'model' => OpenAIAudioModel::Whisper1->value,  // Fix this before 2027-02-28
             'file' => fopen($fileName, 'r'),
             'response_format' => 'verbose_json',
         ];

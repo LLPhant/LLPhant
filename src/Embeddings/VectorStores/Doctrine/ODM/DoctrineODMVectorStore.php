@@ -8,7 +8,6 @@ use Doctrine\ODM\MongoDB\MongoDBException;
 use Doctrine\ODM\MongoDB\Repository\DocumentRepository;
 use LLPhant\Embeddings\Document;
 use LLPhant\Embeddings\DocumentStore\DocumentStore;
-use LLPhant\Embeddings\VectorStores\Doctrine\DoctrineEmbeddingEntityBase;
 use LLPhant\Embeddings\VectorStores\VectorStoreBase;
 use RuntimeException;
 use Throwable;
@@ -58,7 +57,7 @@ final class DoctrineODMVectorStore extends VectorStoreBase implements DocumentSt
     /**
      * @param  list<float>  $embedding  The embedding used to search closest neighbors
      * @param  array{'path'?: string, 'filter'?: array<string, mixed>}  $additionalArguments
-     * @return DoctrineEmbeddingEntityBase[]
+     * @return DoctrineODMEmbeddingEntityBase[]
      */
     public function similaritySearch(array $embedding, int $k = 4, array $additionalArguments = []): iterable
     {
@@ -81,7 +80,10 @@ final class DoctrineODMVectorStore extends VectorStoreBase implements DocumentSt
 
         $agg = $builder->getAggregation();
 
-        return $agg->execute()->toArray();
+        /** @var DoctrineODMEmbeddingEntityBase[] $results hydrated by the aggregation */
+        $results = $agg->execute()->toArray();
+
+        return $results;
     }
 
     public function fetchDocumentsByChunkRange(string $sourceType, string $sourceName, int $leftIndex, int $rightIndex): iterable

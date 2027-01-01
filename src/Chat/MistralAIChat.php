@@ -20,7 +20,7 @@ class MistralAIChat extends OpenAIChat
         $config->model ??= MistralAIChatModel::large->value;
         if (! $config->client instanceof Client) {
             if (! $config->apiKey) {
-                throw new MissingParameterException('You have to provide a OPENAI_API_KEY env var to request OpenAI.');
+                throw new MissingParameterException('You have to provide a MISTRAL_API_KEY env var to request Mistral AI.');
             }
             if (! $config->url) {
                 throw new MissingParameterException('You have to provide an url o to set OPENAI_BASE_URL env var to request OpenAI.');
@@ -29,19 +29,25 @@ class MistralAIChat extends OpenAIChat
             $config->client = $clientFactory
                 ->withApiKey($config->apiKey)
                 ->withBaseUri($config->url)
-                ->withHttpClient($this->createMistralClient())
+                ->withHttpClient($this->createMistralClient($config->timeout))
                 ->make();
         }
         parent::__construct($config, $logger);
     }
 
-    private function createMistralClient(): ClientInterface
+    private function createMistralClient(?float $timeout): ClientInterface
     {
         $stack = HandlerStack::create();
         $stack->push(OpenAIResponseErrorsProcessor::createResponseModifier());
 
-        return new GuzzleClient([
-            'handler' => $stack,
-        ]);
+        $options = ['handler' => $stack];
+
+        if ($timeout !== null) {
+            $options['timeout'] = $timeout;
+            $options['connect_timeout'] = $timeout;
+            $options['read_timeout'] = $timeout;
+        }
+
+        return new GuzzleClient($options);
     }
 }

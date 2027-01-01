@@ -102,6 +102,39 @@ it('generates a chat', function () {
     expect($response)->toBe('Hi! My name is Claude.');
 });
 
+it('uses the configured base URL and API version', function () {
+    $historyContainer = [];
+    $handlerStack = HandlerStack::create(new MockHandler([
+        new Response(200, [], ANTHROPIC_FAKE_JSON_ANSWER),
+    ]));
+    $handlerStack->push(Middleware::history($historyContainer));
+    $client = new Client(['handler' => $handlerStack]);
+    $config = new AnthropicConfig(
+        client: $client,
+        url: 'https://gateway.example/',
+        apiVersion: '2024-01-01',
+    );
+
+    (new AnthropicChat($config))->generateText('this is the prompt question');
+
+    expect((string) $historyContainer[0]['request']->getUri())->toBe('https://gateway.example/v1/messages');
+    expect($historyContainer[0]['request']->getHeaderLine('anthropic-version'))->toBe('2024-01-01');
+});
+
+it('uses the default base URL and API version', function () {
+    $historyContainer = [];
+    $handlerStack = HandlerStack::create(new MockHandler([
+        new Response(200, [], ANTHROPIC_FAKE_JSON_ANSWER),
+    ]));
+    $handlerStack->push(Middleware::history($historyContainer));
+    $client = new Client(['handler' => $handlerStack]);
+
+    (new AnthropicChat(new AnthropicConfig(client: $client)))->generateText('this is the prompt question');
+
+    expect((string) $historyContainer[0]['request']->getUri())->toBe('https://api.anthropic.com/v1/messages');
+    expect($historyContainer[0]['request']->getHeaderLine('anthropic-version'))->toBe('2023-06-01');
+});
+
 it('returns a stream response using generateStreamOfText()', function () {
     $anthropicChat = anthropicChatWithFakeHttpConnection(ANTROPIC_FAKE_STREAM_ANSWER);
     $response = $anthropicChat->generateStreamOfText('this is the prompt question');
@@ -204,6 +237,90 @@ it('stops at tool call in generateTextOrReturnFunctionToCall', function () {
     expect($weatherExample->lastMessage)->toBe('');
 });
 
+/**
+ * @param  array<string, string>  $locationsById
+ */
+function anthropicWeatherToolResponse(array $locationsById): string
+{
+    $response = json_decode(ANTHROPIC_FAKE_JSON_ANSWER, true, 512, JSON_THROW_ON_ERROR);
+    $response['content'] = [];
+    $response['stop_reason'] = 'tool_use';
+
+    foreach ($locationsById as $id => $location) {
+        $response['content'][] = [
+            'type' => 'tool_use',
+            'id' => $id,
+            'name' => 'currentWeatherForLocation',
+            'input' => ['location' => $location],
+        ];
+    }
+
+    return json_encode($response, JSON_THROW_ON_ERROR);
+}
+
+it('keeps the arguments and id of each repeated Anthropic tool call', function (bool $textPrompt) {
+    $chat = anthropicChatWithFakeHttpConnection(anthropicWeatherToolResponse([
+        'tool_venice' => 'Venice',
+        'tool_paris' => 'Paris',
+    ]));
+    $weather = new WeatherExample();
+    $definition = new FunctionInfo(
+        'currentWeatherForLocation',
+        $weather,
+        'description',
+        [new Parameter('location', 'string', 'desc')]
+    );
+    $chat->addTool($definition);
+
+    $calls = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Venice and Paris?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Venice and Paris?')]);
+
+    expect($calls)->toBeArray()->toHaveCount(2);
+    expect($weather->lastMessage)->toBe('');
+    expect($calls[0]->getToolCallId())->toBe('tool_venice');
+    expect($calls[1]->getToolCallId())->toBe('tool_paris');
+    expect($calls[0]->call())->toBe('Weather in Venice is sunny, temperature is 26 Celsius');
+    expect($calls[1]->call())->toBe('Weather in Paris is sunny, temperature is 26 Celsius');
+    expect($definition->getToolCallId())->toBeNull();
+    expect(isset($definition->jsonArgs))->toBeFalse();
+})->with(['text prompt' => true, 'chat messages' => false]);
+
+it('keeps a pending Anthropic tool call unchanged after the next response', function (bool $textPrompt) {
+    $mock = new MockHandler([
+        new Response(200, [], anthropicWeatherToolResponse(['tool_venice' => 'Venice'])),
+        new Response(200, [], anthropicWeatherToolResponse(['tool_paris' => 'Paris'])),
+    ]);
+    $chat = new AnthropicChat(new AnthropicConfig(client: new Client(['handler' => HandlerStack::create($mock)])));
+    $weather = new WeatherExample();
+    $definition = new FunctionInfo(
+        'currentWeatherForLocation',
+        $weather,
+        'description',
+        [new Parameter('location', 'string', 'desc')]
+    );
+    $definition->jsonArgs = '{"location":"original"}';
+    $definition->setToolCallId('original_id');
+    $chat->addFunction($definition);
+
+    $first = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Venice?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Venice?')]);
+    $second = $textPrompt
+        ? $chat->generateTextOrReturnFunctionToCall('weather in Paris?')
+        : $chat->generateChatOrReturnFunctionToCall([Message::user('weather in Paris?')]);
+
+    expect($first)->toBeArray()->toHaveCount(1);
+    expect($second)->toBeArray()->toHaveCount(1);
+    expect($weather->lastMessage)->toBe('');
+    expect($first[0]->getToolCallId())->toBe('tool_venice');
+    expect($second[0]->getToolCallId())->toBe('tool_paris');
+    expect($first[0]->call())->toBe('Weather in Venice is sunny, temperature is 26 Celsius');
+    expect($second[0]->call())->toBe('Weather in Paris is sunny, temperature is 26 Celsius');
+    expect($definition->getToolCallId())->toBe('original_id');
+    expect($definition->jsonArgs)->toBe('{"location":"original"}');
+})->with(['text prompt' => true, 'chat messages' => false]);
+
 it('serializes empty tool input as object in recursive anthropic calls', function () {
     $firstAnswer = <<<'JSON'
     {
@@ -281,4 +398,60 @@ it('serializes empty tool input as object in recursive anthropic calls', functio
     $secondRequestPayload = json_decode($secondRequestBody, true, 512, JSON_THROW_ON_ERROR);
     expect($secondRequestPayload['messages'][1]['content'][1]['input'])->toBeArray()->toBeEmpty();
     expect($secondRequestBody)->toContain('"input":{}');
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function anthropicRequestBody(bool $promptCaching, callable $setup): array
+{
+    $historyContainer = [];
+    $handlerStack = HandlerStack::create(new MockHandler([
+        new Response(200, [], ANTHROPIC_FAKE_JSON_ANSWER),
+    ]));
+    $handlerStack->push(Middleware::history($historyContainer));
+    $config = new AnthropicConfig(
+        client: new Client(['handler' => $handlerStack]),
+        promptCaching: $promptCaching,
+    );
+    $chat = new AnthropicChat($config);
+    $setup($chat);
+    $chat->generateText('this is the prompt question');
+
+    return json_decode((string) $historyContainer[0]['request']->getBody(), true, flags: JSON_THROW_ON_ERROR);
+}
+
+function anthropicCachingSetup(AnthropicChat $chat): void
+{
+    $chat->setSystemMessage('You are a helpful assistant.');
+    $chat->addTool(new FunctionInfo('first', new WeatherExample(), 'first tool', [new Parameter('city', 'string', 'a city')]));
+    $chat->addTool(new FunctionInfo('second', new WeatherExample(), 'second tool', [new Parameter('city', 'string', 'a city')]));
+}
+
+it('marks the system message and the last tool as cacheable when prompt caching is enabled', function () {
+    $body = anthropicRequestBody(true, anthropicCachingSetup(...));
+
+    expect($body['system'])->toBe([[
+        'type' => 'text',
+        'text' => 'You are a helpful assistant.',
+        'cache_control' => ['type' => 'ephemeral'],
+    ]]);
+    expect($body['tools'])->toHaveCount(2);
+    expect($body['tools'][0])->not->toHaveKey('cache_control');
+    expect($body['tools'][1]['cache_control'])->toBe(['type' => 'ephemeral']);
+});
+
+it('does not send cache breakpoints by default', function () {
+    $body = anthropicRequestBody(false, anthropicCachingSetup(...));
+
+    expect($body['system'])->toBe('You are a helpful assistant.');
+    expect($body['tools'][0])->not->toHaveKey('cache_control');
+    expect($body['tools'][1])->not->toHaveKey('cache_control');
+});
+
+it('keeps requests valid with prompt caching and neither system message nor tools', function () {
+    $body = anthropicRequestBody(true, fn () => null);
+
+    expect($body)->not->toHaveKey('system');
+    expect($body['tools'])->toBe([]);
 });

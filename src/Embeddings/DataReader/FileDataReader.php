@@ -2,8 +2,10 @@
 
 namespace LLPhant\Embeddings\DataReader;
 
+use LLPhant\Embeddings\DataReader\PDF\PDFReader;
+use LLPhant\Embeddings\DataReader\PDF\SmalotTextReader;
 use LLPhant\Embeddings\Document;
-use Smalot\PdfParser\Parser;
+use ZipArchive;
 
 final class FileDataReader implements DataReader
 {
@@ -13,9 +15,10 @@ final class FileDataReader implements DataReader
      * @template T of Document
      *
      * @param  class-string<T>  $documentClassName
+     * @param  class-string<PDFReader>  $pdfReader
      * @param  string[]  $extensions
      */
-    public function __construct(public string $filePath, public readonly string $documentClassName = Document::class, private readonly array $extensions = [])
+    public function __construct(public string $filePath, public readonly string $documentClassName = Document::class, private readonly array $extensions = [], private readonly string $pdfReader = SmalotTextReader::class)
     {
     }
 
@@ -74,16 +77,16 @@ final class FileDataReader implements DataReader
     private function getContentFromFile(string $path): string|false
     {
         $fileExtension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if ($fileExtension === '') {
+            $fileExtension = $this->detectExtension($path);
+        }
 
         if (! $this->validExtension($fileExtension)) {
             return false;
         }
 
         if ($fileExtension === 'pdf') {
-            $parser = new Parser();
-            $pdf = $parser->parseFile($path);
-
-            return $pdf->getText();
+            return $this->pdfReader::getContent($path);
         }
 
         if ($fileExtension === 'docx') {
@@ -93,6 +96,27 @@ final class FileDataReader implements DataReader
         }
 
         return file_get_contents($path);
+    }
+
+    /**
+     * Upload temp files have no extension, and reading a PDF or DOCX as plain text returns binary data.
+     */
+    private function detectExtension(string $path): string
+    {
+        $header = (string) file_get_contents($path, false, null, 0, 5);
+        if ($header === '%PDF-') {
+            return 'pdf';
+        }
+
+        $zip = new ZipArchive();
+        if (str_starts_with($header, "PK\x03\x04") && $zip->open($path) === true) {
+            $isDocx = $zip->locateName('word/document.xml') !== false;
+            $zip->close();
+
+            return $isDocx ? 'docx' : '';
+        }
+
+        return '';
     }
 
     private function getDocument(string $content, string $entry): mixed

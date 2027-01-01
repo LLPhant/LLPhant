@@ -82,6 +82,7 @@ class RedisVectorStore extends VectorStoreBase
                 ->dialect('2')
                 ->params(['query_vector', $binaryQueryVector])
                 ->sortBy('distance', 'ASC')
+                ->limit(0, $k)
         );
 
         return $this->getDocumentsFromRedisResult($rawResults);

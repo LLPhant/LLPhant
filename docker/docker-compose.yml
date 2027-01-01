@@ -24,6 +24,8 @@ services:
             GEMINI_API_KEY: ${GEMINI_API_KEY}
             MISTRAL_API_KEY: ${MISTRAL_API_KEY}
             ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+            ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL}
+            ANTHROPIC_API_VERSION: ${ANTHROPIC_API_VERSION}
             ASTRADB_ENDPOINT: ${ASTRADB_ENDPOINT}
             ASTRADB_TOKEN: ${ASTRADB_TOKEN}
             ELASTIC_URL: ${ELASTIC_URL}
@@ -150,6 +152,8 @@ services:
       container_name: ${COMPOSE_PROJECT_NAME}-mongodb-atlas
       restart: on-failure
       image: mongodb/mongodb-atlas-local:8
+      # The replica set stored in the data volume is bound to this name, so it must not change
+      hostname: ${MONGODB_HOSTNAME:-mongodb-atlas}
       ports:
         - "27017:27017"
       environment:

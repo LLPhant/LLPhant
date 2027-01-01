@@ -3,8 +3,6 @@
 namespace LLPhant\Chat;
 
 use Exception;
-use GuzzleHttp\Client as GuzzleClient;
-use GuzzleHttp\HandlerStack as GuzzleHandlerStack;
 use GuzzleHttp\Psr7\Utils;
 use LLPhant\Chat\CalledFunction\CalledFunction;
 use LLPhant\Chat\Enums\ChatRole;
@@ -13,7 +11,6 @@ use LLPhant\Chat\FunctionInfo\ToolCall;
 use LLPhant\Chat\FunctionInfo\ToolFormatter;
 use LLPhant\Exception\MissingParameterException;
 use LLPhant\OpenAIConfig;
-use OpenAI;
 use OpenAI\Contracts\ClientContract;
 use OpenAI\Responses\Chat\CreateResponse;
 use OpenAI\Responses\Chat\CreateResponseToolCall;
@@ -55,36 +52,7 @@ use Psr\Log\NullLogger;
 
     public function __construct(OpenAIConfig $config = new OpenAIConfig(), protected readonly LoggerInterface $logger = new NullLogger())
     {
-        if ($config->client instanceof ClientContract) {
-            $this->client = $config->client;
-        } else {
-            if (! $config->apiKey) {
-                throw new MissingParameterException('You have to provide a OPENAI_API_KEY env var to request OpenAI.');
-            }
-            if (! $config->url) {
-                throw new MissingParameterException('You have to provide an url o to set OPENAI_BASE_URL env var to request OpenAI.');
-            }
-
-            $factory = OpenAI::factory()
-                ->withApiKey($config->apiKey)
-                ->withBaseUri($config->url);
-
-            $httpClientOptions = [];
-
-            if ($config->timeout !== null) {
-                $httpClientOptions = [
-                    'timeout' => $config->timeout,
-                    'connect_timeout' => $config->timeout,
-                    'read_timeout' => $config->timeout,
-                ];
-            }
-
-            $guzzleStack = GuzzleHandlerStack::create();
-            $guzzleStack->push(OpenAIResponseErrorsProcessor::createResponseModifier());
-            $httpClientOptions['handler'] = $guzzleStack;
-            $factory->withHttpClient(new GuzzleClient($httpClientOptions));
-            $this->client = $factory->make();
-        }
+        $this->client = OpenAIClientFactory::create($config);
         $this->model = $config->model ?? throw new MissingParameterException('You have to provide a model');
         $this->modelOptions = $config->modelOptions;
     }
@@ -170,8 +138,11 @@ use Psr\Log\NullLogger;
     {
         $toolsCalls = [];
         $toolsOutput = [];
+        $hasReturn = false;
         foreach ($newFunctionsCalled as $functionCalled) {
-            if ($functionCalled->return !== null) {
+            $hasReturn = $hasReturn || $functionCalled->return !== null;
+            // OpenAI rejects the follow-up if a call of the turn is left unanswered, so a tool that returned nothing gets an empty result
+            if ($functionCalled->return !== null || $functionCalled->tool_call_id) {
                 $toolsOutput[] = $this->createMessageWithToolOutput($functionCalled);
             }
             if ($functionCalled->tool_call_id) {
@@ -179,7 +150,7 @@ use Psr\Log\NullLogger;
             }
         }
 
-        if ($toolsOutput === []) {
+        if (! $hasReturn) {
             return [];
         }
 
@@ -545,27 +516,7 @@ use Psr\Log\NullLogger;
      */
     public function getNewMessagesFromTools(array $messages): array
     {
-        $toolsCalls = [];
-        $toolsOutput = [];
-        /** @var CalledFunction $functionCalled */
-        foreach ($this->functionsCalled as $functionCalled) {
-            if ($functionCalled->return !== null) {
-                $toolsOutput[] = $this->createMessageWithToolOutput($functionCalled);
-            }
-            if ($functionCalled->tool_call_id) {
-                $toolsCalls[] = new ToolCall($functionCalled->tool_call_id, $functionCalled->definition->name, json_encode($functionCalled->arguments, JSON_THROW_ON_ERROR));
-            }
-        }
-
-        if ($toolsOutput === []) {
-            return [];
-        }
-
-        if ($toolsCalls !== [] && $this->shouldAddAssistantToolCallsMessage()) {
-            $messages[] = Message::assistantAskingTools($toolsCalls);
-        }
-
-        return array_merge($messages, $toolsOutput);
+        return $this->getNewMessagesFromTurn($messages, $this->functionsCalled);
     }
 
     protected function shouldAddAssistantToolCallsMessage(): bool

@@ -114,7 +114,7 @@ class OllamaChat implements ChatInterface
             $result = [];
             foreach ($message['tool_calls'] as $toolCall) {
                 $functionName = $toolCall['function']['name'];
-                $functionInfo = $this->getFunctionInfoFromName($functionName);
+                $functionInfo = clone $this->getFunctionInfoFromName($functionName);
                 $functionInfo->jsonArgs = json_encode($toolCall['function']['arguments'] ?? [], JSON_THROW_ON_ERROR);
                 $result[] = $functionInfo;
             }
@@ -133,6 +133,15 @@ class OllamaChat implements ChatInterface
             'prompt' => $prompt,
             'stream' => true,
         ];
+
+        if (isset($this->systemMessage->content)) {
+            $params['system'] = $this->systemMessage->content;
+        }
+
+        if ($this->formatJson) {
+            $params['format'] = 'json';
+        }
+
         $response = $this->sendRequest(
             'POST',
             'generate',
@@ -192,15 +201,17 @@ class OllamaChat implements ChatInterface
             foreach ($message['tool_calls'] as $toolCall) {
                 $functionName = $toolCall['function']['name'];
                 $toolResult = $this->callFunction($functionName, $toolCall['function']['arguments']);
-                if (is_string($toolResult)) {
-                    $toolsOutput[] = Message::toolResult($toolResult);
-                }
+                $toolsOutput[] = Message::toolResult($toolResult, $toolCall['id'] ?? null);
             }
         }
 
         if ($toolsOutput !== []) {
             $assistantMessage = Message::assistant($message['content'] ?? null);
-            $assistantMessage->tool_calls = $message['tool_calls'];
+            // We do NOT set $assistantMessage->tool_calls here because Ollama's API
+            // may re-process tool_calls that are included in the message history, leading to
+            // duplicate tool calls. The tool results are already in $toolsOutput and that's
+            // sufficient for Ollama to continue the conversation.
+            // Test tests/Integration/Chat/OllamaChatTest.php 'it can call a function' can enter a loop otherwise
 
             return $this->generateChatRecursive(\array_merge($messages, [$assistantMessage], $toolsOutput));
         }
@@ -217,6 +228,11 @@ class OllamaChat implements ChatInterface
             'messages' => $this->prepareMessages($messages),
             'stream' => true,
         ];
+
+        if ($this->formatJson) {
+            $params['format'] = 'json';
+        }
+
         $response = $this->sendRequest(
             'POST',
             'chat',
