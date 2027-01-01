@@ -34,8 +34,7 @@ class LmStudioChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
-    /** @var array<string, mixed>|null */
-    private ?array $lastResponse = null;
+    private ?ChatStatistics $statistics = null;
 
     private Client $client;
 
@@ -158,13 +157,19 @@ class LmStudioChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
-        $this->lastResponse = $json;
 
         if (! isset($json['choices']) || empty($json['choices'])) {
             $this->logger->error('❌ LM Studio response missing choices array');
             $this->logger->error('   Response: '.$contents);
             throw new \Exception('Invalid LM Studio response: no choices returned');
         }
+
+        $this->statistics = new ChatStatistics(
+            inputTokens: $json['usage']['prompt_tokens'] ?? null,
+            outputTokens: $json['usage']['completion_tokens'] ?? null,
+            reasoningTokens: $json['usage']['completion_tokens_details']['reasoning_tokens'] ?? null,
+            finishReason: $json['choices'][0]['finish_reason'] ?? null,
+        );
 
         $message = $json['choices'][0]['message'] ?? ['content' => ''];
 
@@ -313,14 +318,12 @@ class LmStudioChat implements ChatInterface
     }
 
     /**
-     * The decoded body of the last non-streamed answer, with its finish_reason and usage.
-     * A reasoning model that spends max_tokens thinking answers with an empty content and finish_reason "length".
-     *
-     * @return array<string, mixed>|null
+     * The statistics of the last non-streamed answer, null before any.
+     * When functions are called, each request to the model replaces the previous statistics.
      */
-    public function getLastResponse(): ?array
+    public function getStatistics(): ?ChatStatistics
     {
-        return $this->lastResponse;
+        return $this->statistics;
     }
 
     public function lastFunctionCalled(): ?CalledFunction

@@ -6,6 +6,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
+use LLPhant\Chat\ChatStatistics;
 use LLPhant\Chat\FunctionInfo\FunctionInfo;
 use LLPhant\Chat\FunctionInfo\Parameter;
 use LLPhant\Chat\Message;
@@ -647,28 +648,21 @@ it('OllamaChat streams leave out the json format by default', function () {
     expect(ollamaStreamPayload($chat, $mock))->not->toHaveKey('format');
 });
 
-it('keeps the last answer, so a thinking model cut by num_predict can be told from an empty answer', function () {
-    $ollamaAnswer = <<<'JSON'
-    {
-      "message": {"role": "assistant", "content": "", "thinking": "Let me think"},
-      "done_reason": "length",
-      "done": true,
-      "prompt_eval_count": 46,
-      "eval_count": 200
-    }
-    JSON;
+it('gives the statistics of the last answer, so a thinking model cut by num_predict can be told from an empty answer', function () {
+    $cut = '{"message": {"role": "assistant", "content": "", "thinking": "Let me think"}, "done_reason": "length", "done": true, "prompt_eval_count": 46, "eval_count": 200}';
+    $complete = '{"message": {"role": "assistant", "content": "Hello"}, "done_reason": "stop", "done": true, "eval_count": 12}';
 
     $config = new OllamaConfig();
     $config->model = 'test';
     $chat = new OllamaChat($config);
-    $chat->client = new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], $ollamaAnswer), new Response(200, [], $ollamaAnswer)]))]);
+    $chat->client = new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], $cut), new Response(200, [], $complete)]))]);
 
-    expect($chat->getLastResponse())->toBeNull()
+    expect($chat->getStatistics())->toBeNull()
         ->and($chat->generateText('hi'))->toBe('')
-        ->and($chat->getLastResponse()['done_reason'])->toBe('length')
-        ->and($chat->getLastResponse()['eval_count'])->toBe(200);
-
-    $chat->generateChatOrReturnFunctionToCall([Message::user('hi')]);
-
-    expect($chat->getLastResponse()['done_reason'])->toBe('length');
+        ->and($chat->getStatistics())->toEqual(new ChatStatistics(inputTokens: 46, outputTokens: 200, finishReason: 'length'))
+        ->and($chat->getStatistics()->isTruncated())->toBeTrue()
+        ->and($chat->generateChatOrReturnFunctionToCall([Message::user('hi')]))->toBe('Hello')
+        ->and($chat->getStatistics())->toEqual(new ChatStatistics(outputTokens: 12, finishReason: 'stop'))
+        ->and($chat->getStatistics()->inputTokens)->toBeNull()
+        ->and($chat->getStatistics()->isTruncated())->toBeFalse();
 });

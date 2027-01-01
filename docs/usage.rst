@@ -452,6 +452,27 @@ The value of the last ``printf`` is the total usage of the last response
 ``$chat->getTotalTokens()`` function that is the sum of the previous totalTokens calls,
 including the last one ``what is the capital of Italy ?``.
 
+Get the statistics of the last answer from LM Studio or Ollama
+--------------------------------------------------------------
+
+``LmStudioChat::getStatistics()`` and ``OllamaChat::getStatistics()`` return a ``ChatStatistics`` object
+that describes the last non-streamed answer:
+
+.. code-block:: php
+
+    $answer = $chat->generateText('what is the capital of Italy ?');
+    $statistics = $chat->getStatistics();
+
+    printf("Input tokens: %d\n", $statistics->inputTokens);
+    printf("Output tokens: %d\n", $statistics->outputTokens);
+
+    if ($statistics->isTruncated()) {
+        // The model reached max_tokens (LM Studio) or num_predict (Ollama) before the end of its answer
+    }
+
+A reasoning model can spend all its output tokens thinking: the answer is then empty and ``isTruncated()``
+returns ``true``. A value that the server does not send is ``null``, for example ``reasoningTokens`` with Ollama.
+
 Images
 ------
 

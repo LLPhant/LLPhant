@@ -42,8 +42,7 @@ class OllamaChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
-    /** @var array<string, mixed>|null */
-    private ?array $lastResponse = null;
+    private ?ChatStatistics $statistics = null;
 
     public function __construct(protected OllamaConfig $config, private readonly LoggerInterface $logger = new NullLogger())
     {
@@ -110,7 +109,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
-        $this->lastResponse = $json;
+        $this->statistics = $this->readStatistics($json);
 
         $message = $json['message'];
 
@@ -195,7 +194,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
-        $this->lastResponse = $json;
+        $this->statistics = $this->readStatistics($json);
 
         $message = $json['message'];
 
@@ -461,14 +460,24 @@ class OllamaChat implements ChatInterface
     }
 
     /**
-     * The decoded body of the last non-streamed answer, with its done_reason and token counts.
-     * A thinking model that spends num_predict thinking answers with an empty content and done_reason "length".
-     *
-     * @return array<string, mixed>|null
+     * The statistics of the last non-streamed answer, null before any.
+     * When functions are called, each request to the model replaces the previous statistics.
      */
-    public function getLastResponse(): ?array
+    public function getStatistics(): ?ChatStatistics
     {
-        return $this->lastResponse;
+        return $this->statistics;
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     */
+    private function readStatistics(array $json): ChatStatistics
+    {
+        return new ChatStatistics(
+            inputTokens: $json['prompt_eval_count'] ?? null,
+            outputTokens: $json['eval_count'] ?? null,
+            finishReason: $json['done_reason'] ?? null,
+        );
     }
 
     public function lastFunctionCalled(): ?CalledFunction
