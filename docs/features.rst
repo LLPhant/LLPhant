@@ -85,6 +85,13 @@ Comparison Table of all supported Language Models
      - ℹ️
      - ✅
      - ❌
+   * - MartLLM (via OpenAI API)
+     - ✅
+     - ✅
+     - ℹ️
+     - ℹ️
+     - ❌
+     - ❌
    * - VoyageAI (via OpenAI API)
      - ✅
      - ✅

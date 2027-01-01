@@ -188,6 +188,28 @@ The default base URL is ``https://gisoo.pro/api/v1`` and the default model is
 ``gpt-5.6-luna``, which you can change with the ``GISOO_MODEL`` environment variable or replace with
 any model id from the `Gisoo model catalog <https://gisoo.pro/docs/models>`_.
 
+MartLLM
+-------
+
+`MartLLM <https://martllm.com/docs/quickstart?ref=agent:llphant>`_ is a multi-model gateway with an OpenAI-compatible
+chat API, so you can use it through ``OpenAIChat`` with the dedicated ``MartLLMConfig`` helper.
+
+.. code-block:: php
+
+    $config = new MartLLMConfig();
+    $config->apiKey = 'your_martllm_api_key';
+    $config->model = 'google/gemini-3.1-flash-lite';
+    $chat = new OpenAIChat($config);
+    $response = $chat->generateText('what is one + one ?');
+
+If you do not specify an api key, the ``MartLLMConfig`` tries to read it from the
+``MARTLLM_API_KEY`` environment variable; it never falls back to ``OPENAI_API_KEY``.
+The default base URL is ``https://api.martllm.com/v1`` and the default model is
+``google/gemini-3.1-flash-lite``, which you can change with the ``MARTLLM_MODEL`` environment variable or
+replace with any model id from ``https://api.martllm.com/v1/models`` (tool calling and image input depend on the model).
+MartLLM's picture, video, music and speech models use their own
+endpoints, described in the `MartLLM media docs <https://martllm.com/docs/media?ref=agent:llphant>`_.
+
 Mistral
 -------
 
