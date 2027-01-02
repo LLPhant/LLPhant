@@ -42,6 +42,8 @@ class OllamaChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
+    private ?ChatStatistics $statistics = null;
+
     public function __construct(protected OllamaConfig $config, private readonly LoggerInterface $logger = new NullLogger())
     {
         if (! isset($config->model)) {
@@ -107,6 +109,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
+        $this->statistics = $this->readStatistics($json);
 
         $message = $json['message'];
 
@@ -191,6 +194,7 @@ class OllamaChat implements ChatInterface
         $contents = $response->getBody()->getContents();
         $this->logger->debug($contents);
         $json = Utility::decodeJson($contents);
+        $this->statistics = $this->readStatistics($json);
 
         $message = $json['message'];
 
@@ -453,6 +457,27 @@ class OllamaChat implements ChatInterface
         }
 
         throw new \Exception("AI tried to call $functionName which doesn't exist");
+    }
+
+    /**
+     * The statistics of the last non-streamed answer, null before any.
+     * When functions are called, each request to the model replaces the previous statistics.
+     */
+    public function getStatistics(): ?ChatStatistics
+    {
+        return $this->statistics;
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     */
+    private function readStatistics(array $json): ChatStatistics
+    {
+        return new ChatStatistics(
+            inputTokens: $json['prompt_eval_count'] ?? null,
+            outputTokens: $json['eval_count'] ?? null,
+            finishReason: $json['done_reason'] ?? null,
+        );
     }
 
     public function lastFunctionCalled(): ?CalledFunction

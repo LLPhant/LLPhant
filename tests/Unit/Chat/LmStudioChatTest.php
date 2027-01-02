@@ -9,6 +9,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use LLPhant\Chat\ChatStatistics;
 use LLPhant\Chat\FunctionInfo\FunctionInfo;
 use LLPhant\Chat\FunctionInfo\Parameter;
 use LLPhant\Chat\LmStudioChat;
@@ -93,3 +94,28 @@ it('calls the tools of a streamed answer and streams the answer that follows', f
         ['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
     ]],
 ]);
+
+it('gives the statistics of the last answer, so a reasoning model cut by max_tokens can be told from an empty answer', function () {
+    $answer = [
+        'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => '', 'reasoning_content' => 'Let me think'], 'finish_reason' => 'length']],
+        'usage' => ['prompt_tokens' => 46, 'completion_tokens' => 200, 'total_tokens' => 246, 'completion_tokens_details' => ['reasoning_tokens' => 197]],
+    ];
+    $stack = HandlerStack::create(new MockHandler([new Response(200, [], json_encode($answer, JSON_THROW_ON_ERROR))]));
+    $chat = new LmStudioChat(new LmStudioConfig(model: 'test'), client: new Client(['handler' => $stack]));
+
+    expect($chat->getStatistics())->toBeNull()
+        ->and($chat->generateText('hi'))->toBe('')
+        ->and($chat->getStatistics())->toEqual(new ChatStatistics(inputTokens: 46, outputTokens: 200, reasoningTokens: 197, finishReason: 'length'))
+        ->and($chat->getStatistics()->isTruncated())->toBeTrue();
+});
+
+it('leaves the statistics LM Studio does not send to null', function () {
+    $answer = ['choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => 'Hello'], 'finish_reason' => 'stop']]];
+    $stack = HandlerStack::create(new MockHandler([new Response(200, [], json_encode($answer, JSON_THROW_ON_ERROR))]));
+    $chat = new LmStudioChat(new LmStudioConfig(model: 'test'), client: new Client(['handler' => $stack]));
+
+    expect($chat->generateText('hi'))->toBe('Hello')
+        ->and($chat->getStatistics())->toEqual(new ChatStatistics(finishReason: 'stop'))
+        ->and($chat->getStatistics()->inputTokens)->toBeNull()
+        ->and($chat->getStatistics()->isTruncated())->toBeFalse();
+});

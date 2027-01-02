@@ -34,6 +34,8 @@ class LmStudioChat implements ChatInterface
     /** @var CalledFunction[] */
     public array $functionsCalled = [];
 
+    private ?ChatStatistics $statistics = null;
+
     private Client $client;
 
     public function __construct(
@@ -161,6 +163,13 @@ class LmStudioChat implements ChatInterface
             $this->logger->error('   Response: '.$contents);
             throw new \Exception('Invalid LM Studio response: no choices returned');
         }
+
+        $this->statistics = new ChatStatistics(
+            inputTokens: $json['usage']['prompt_tokens'] ?? null,
+            outputTokens: $json['usage']['completion_tokens'] ?? null,
+            reasoningTokens: $json['usage']['completion_tokens_details']['reasoning_tokens'] ?? null,
+            finishReason: $json['choices'][0]['finish_reason'] ?? null,
+        );
 
         $message = $json['choices'][0]['message'] ?? ['content' => ''];
 
@@ -306,6 +315,15 @@ class LmStudioChat implements ChatInterface
     public function setModelOption(string $option, mixed $value): void
     {
         $this->modelOptions[$option] = $value;
+    }
+
+    /**
+     * The statistics of the last non-streamed answer, null before any.
+     * When functions are called, each request to the model replaces the previous statistics.
+     */
+    public function getStatistics(): ?ChatStatistics
+    {
+        return $this->statistics;
     }
 
     public function lastFunctionCalled(): ?CalledFunction
